@@ -1,0 +1,266 @@
+package ripscrip
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+type SyntaxError struct {
+	Row int
+	Err error
+}
+
+func (e SyntaxError) Error() string {
+	return fmt.Sprintf("ripscrip: syntax error at row %d: %s", e.Row, e.Err)
+}
+
+type Parser struct {
+	scn  *bufio.Scanner
+	line string
+	row  int
+}
+
+func NewParser(r io.Reader) *Parser {
+	return &Parser{
+		scn: bufio.NewScanner(r),
+	}
+}
+
+func (p *Parser) Next() bool {
+	if p.line != "" {
+		return true
+	}
+	p.row++
+	return p.scn.Scan()
+}
+
+func (p *Parser) Err() error {
+	return p.scn.Err()
+}
+
+func (p *Parser) Command() (Command, error) {
+	if p.line == "" {
+		line := strings.TrimRight(p.scn.Text(), "\r\n")
+		if !strings.HasPrefix(line, "!|") {
+			if strings.HasPrefix(line, "\x1aSAUCE00") && len(line) >= 129 {
+				l := line[1:129]
+				// p.line = line[129:] // TODO: handle rest as raw text
+				return parseSauce(l), nil
+			}
+			return &RawText{Text: line}, nil
+		}
+		line = line[1:]
+
+		// 13. If the last couple of bytes on a RIPscrip text line are           > v1.54
+		// backslashes, special care must be taken to make sure that they    > v1.54
+		// are not interpreted as a line-continuation.  If a literal        > v1.54
+		// backslash is desired as the last position on the line, it must    > v1.54
+		// be specified as a double-backslash (eg, "\\").  If a line-        > v1.54
+		// continuation is used then there would have to be three            > v1.54
+		// backslashes used on the line as in the following example:         > v1.54
+		// 																  > v1.54
+		// 	!|@2233this is a text line with a literal \\\                 > v1.54
+		// 	used in the message                                           > v1.54
+		// 																  > v1.54
+		// This would text output at (22,33) [meganum] the message:          > v1.54
+		// 																  > v1.54
+		//    this is a text line with a literal \used in the message        > v1.54
+		// TODO: handle escaped backslashes
+		for strings.HasSuffix(line, `\`) {
+			line = line[:len(line)-1]
+			p.row++
+			if !p.scn.Scan() {
+				return nil, SyntaxError{Row: p.row, Err: fmt.Errorf("truncate continued line: %w", io.ErrUnexpectedEOF)}
+			}
+			line += strings.TrimRight(p.scn.Text(), "\r\n")
+		}
+		p.line = line
+	}
+
+	cmd, n, err := decodeCommand(p.line)
+	if err != nil {
+		return nil, SyntaxError{Row: p.row, Err: err}
+	}
+	p.line = p.line[n:]
+	return cmd, nil
+}
+
+func decodeCommand(line string) (Command, int, error) {
+	origLine := line
+	if line[0] != '|' {
+		ix := strings.IndexByte(line, '|')
+		if ix < 0 {
+			ix = len(line)
+		}
+		return &RawText{Text: line[:ix]}, ix, nil
+		// return nil, 0, fmt.Errorf("expected command start '|' got %q", line)
+	}
+	line = line[1:]
+	// Special case "W0" since it doesn't fit spec (should have a MegaNum of length 2).
+	// This shows up in RIPscripts in the wild.
+	if line == "W0" || strings.HasPrefix(line, "W0|") {
+		return &SetWriteMode{Mode: WriteModeNormal}, 3, nil
+	}
+	ix := 0
+	for ; ix < 9; ix++ {
+		if len(line) <= ix || (line[ix] < '0' || line[ix] > '9') {
+			break
+		}
+	}
+	var cmdLevel int
+	if ix > 0 {
+		var err error
+		cmdLevel, err = strconv.Atoi(line[:ix])
+		if err != nil {
+			return nil, 0, fmt.Errorf("invalid command level number %q", line[:ix])
+		}
+	}
+	cmdType := line[ix]
+	if cmdType == '$' {
+		ix2 := strings.IndexByte(line[ix+1:], '$')
+		if ix2 > 0 {
+			textVar := line[ix+1 : ix+1+ix2]
+			if regexp.MustCompile(`^[A-Z]+$`).MatchString(textVar) {
+				return &TextVariable{Name: textVar}, 3 + len(textVar), nil
+			}
+		}
+	}
+	cmd := commands[commandKey{level: cmdLevel, cmd: cmdType}]
+	if cmd == nil {
+		return nil, ix, fmt.Errorf("unknown command level %d type %c %q", cmdLevel, cmdType, line)
+	}
+	if cmd.st == nil {
+		return nil, ix, fmt.Errorf("command %s missing type struct", cmd.name)
+	}
+
+	line = line[ix+1:]
+	st, n, err := decodeStruct(reflect.ValueOf(cmd.st), line)
+	if err != nil {
+		return nil, n, err
+	}
+	line = line[n:]
+	return st.(Command), len(origLine) - len(line), err
+}
+
+
+func decodeStruct(stValue reflect.Value, line string) (interface{}, int, error) {
+	origLine := line
+	stType := stValue.Type()
+	if stType.Kind() == reflect.Ptr {
+		stType = stValue.Elem().Type()
+	}
+	st := reflect.New(stType)
+	stInfo := infoForStruct(stType)
+	ste := st.Elem()
+	for _, fi := range stInfo.fields {
+		field := ste.Field(fi.index)
+		n, err := decodeValue(field, fi.size, line)
+		if err != nil {
+			return nil, len(origLine) - len(line), fmt.Errorf("field %s decode failed: %w", fi.name, err)
+		}
+		line = line[n:]
+	}
+
+	return st.Interface(), len(origLine) - len(line), nil
+}
+
+func decodeValue(field reflect.Value, size int, line string) (int, error) {
+	origLine := line
+	switch field.Kind() {
+	case reflect.String:
+		ix := 0
+		for {
+			i := strings.IndexByte(line[ix:], '|')
+			if i < 0 {
+				ix = len(line)
+				break
+			}
+			ix += i
+			if i == 0 || line[i-1] != '\\' {
+				break
+			}
+			ix++
+		}
+		s := line[:ix]
+		// TODO: this is likely not correct
+		s = strings.ReplaceAll(s, `\!`, "!")
+		field.SetString(s)
+		line = line[ix:]
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if size <= 0 {
+			return 0, errors.New("missing valid MegaNum size >= 0")
+		}
+		v, err := decodeMegaNum(line[:size])
+		if err != nil {
+			return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+		}
+		field.SetInt(int64(v))
+		line = line[size:]
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		if size <= 0 {
+			return 0, errors.New("missing valid MegaNum size >= 0")
+		}
+		v, err := decodeMegaNum(line[:size])
+		if err != nil {
+			return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+		}
+		field.SetUint(uint64(v))
+		line = line[size:]
+	case reflect.Array:
+		n := field.Len()
+
+		// TODO: support arrays of things other than ints
+		if size <= 0 {
+			return 0, errors.New("missing valid MegaNum size >= 0")
+		}
+		for i := 0; i < n; i++ {
+			v, err := decodeMegaNum(line[:size])
+			if err != nil {
+				return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+			}
+			f := field.Index(i)
+			switch f.Kind() {
+			case reflect.Uint8:
+				f.SetUint(uint64(v))
+			default:
+				field.Index(i).SetInt(int64(v))
+			}
+			line = line[size:]
+		}
+	case reflect.Slice:
+		n, err := decodeMegaNum(line[:2])
+		if err != nil {
+			return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+		}
+		line = line[2:]
+		sl := reflect.MakeSlice(field.Type(), n, n)
+		field.Set(sl)
+		for i := 0; i < n; i++ {
+			n, err := decodeValue(field.Index(i), size, line)
+			if err != nil {
+				return len(origLine) - len(line), err
+			}
+			line = line[n:]
+		}
+	case reflect.Struct:
+		v, n, err := decodeStruct(field, line)
+		if err != nil {
+			return 0, err
+		}
+		if field.Kind() == reflect.Ptr {
+			field.Set(reflect.ValueOf(v))
+		} else {
+			field.Set(reflect.ValueOf(v).Elem())
+		}
+		line = line[n:]
+	default:
+		return 0, fmt.Errorf("invalid command argument field type %s", field.Kind())
+	}
+	return len(origLine) - len(line), nil
+}

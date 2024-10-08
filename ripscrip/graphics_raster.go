@@ -1,0 +1,1039 @@
+package ripscrip
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"math"
+	"sort"
+)
+
+type rasterContext struct {
+	im            *image.Paletted
+	w, h          int
+	viewport      image.Rectangle
+	curX, curY    int
+	bgColor       byte
+	fgColor       byte
+	fillColor     byte
+	lineWidth     int
+	linePattern   uint16
+	fillPattern   [8]uint8
+	aspect        float64
+	font          int
+	textDirection TextDirection
+	charSize      int
+	writeMode     WriteMode
+}
+
+func newRasterContext(width, height int, aspect float64, palette color.Palette) *rasterContext {
+	if aspect == 0 {
+		aspect = defaultAspectRatio
+	}
+	if palette == nil {
+		palette = append([]color.Color(nil), defaultPalette[:]...)
+	}
+	im := image.NewPaletted(image.Rect(0, 0, width, height), palette)
+	return &rasterContext{
+		im:            im,
+		w:             width,
+		h:             height,
+		viewport:      image.Rect(0, 0, width, height),
+		fgColor:       15,
+		bgColor:       0,
+		fillColor:     15,
+		lineWidth:     1,
+		linePattern:   linePatterns[0],
+		fillPattern:   fillPatterns[0],
+		aspect:        aspect,
+		font:          defaultFont,
+		textDirection: TextDirectionHorizontal,
+		charSize:      defaultFontSize,
+		writeMode:     WriteModeNormal,
+	}
+}
+
+func (rc *rasterContext) BGColor() byte {
+	return rc.bgColor
+}
+
+func (rc *rasterContext) Clear(color byte) {
+	for i := range rc.im.Pix {
+		rc.im.Pix[i] = color
+	}
+}
+
+func (rc *rasterContext) SetViewport(viewport image.Rectangle) {
+	if viewport.Min.X < 0 {
+		viewport.Min.X = 0
+	}
+	if viewport.Min.Y < 0 {
+		viewport.Min.Y = 0
+	}
+	if viewport.Max.X > rc.w {
+		viewport.Max.X = rc.w
+	}
+	if viewport.Max.Y > rc.h {
+		viewport.Max.Y = rc.h
+	}
+	rc.viewport = viewport
+}
+
+func (rc *rasterContext) Viewport() image.Rectangle {
+	return rc.viewport
+}
+
+func (rc *rasterContext) SetPaletteColor(idx byte, col color.Color) {
+	rc.im.Palette[idx] = col
+}
+
+func (rc *rasterContext) DrawBezier(points []Point, segments int) {
+	if len(points) == 0 {
+		return
+	}
+	x1 := points[0].X
+	y1 := points[0].Y
+	v := 1
+	for {
+		x3 := 0.0
+		y3 := 0.0
+		br := float64(v) / float64(segments)
+		for i := 0; i < 4; i++ {
+			ar := bezier(br, i)
+			x3 += float64(points[i].X) * ar
+			y3 += float64(points[i].Y) * ar
+		}
+		x2 := roundToInt(x3)
+		y2 := roundToInt(y3)
+		rc.DrawLine(x1, y1, x2, y2)
+		x1 = x2
+		y1 = y2
+		v++
+		if v >= segments {
+			break
+		}
+	}
+	rc.DrawLine(x1, y1, points[len(points)-1].X, points[len(points)-1].Y)
+}
+
+func bezier(v float64, n int) float64 {
+	switch n {
+	case 0:
+		return math.Exp(3 * math.Log(1.0-v))
+	case 1:
+		return 3 * v * math.Exp(2*math.Log(1.0-v))
+	case 2:
+		return 3 * v * v * math.Exp(math.Log(1.0-v))
+	case 3:
+		return v * v * v
+	}
+	panic(fmt.Sprintf("invalid value to bezier n=%d", n))
+}
+
+func (rc *rasterContext) DrawPieSlice(cx, cy, startAngle, endAngle, radius int) {
+	rx := radius
+	ry := int(float64(radius) * rc.aspect)
+
+	center := Point{cx, cy}
+	startPoint := center.Add(angleSize(startAngle, rx, ry))
+	endPoint := center.Add(angleSize(endAngle, rx, ry))
+
+	oldLineWidth := rc.lineWidth
+	if rc.linePattern != linePatterns[0] {
+		rc.lineWidth = 1
+	}
+
+	rows := newScanRows()
+	rc.scanEllipse(cx, cy, startAngle, endAngle, rx, ry, rows)
+	scanLine(center, startPoint, rows, true)
+	scanLine(center, endPoint, rows, true)
+
+	if rc.fillPattern != fillPatterns[0] {
+		rc.fillScan(rows)
+	}
+	if rc.linePattern == linePatterns[0] {
+		rows = newScanRows() // scan again to avoid the starting lines
+		rc.scanEllipse(cx, cy, startAngle, endAngle, rx, ry, rows)
+		rc.drawScan(rows)
+	}
+	rc.lineWidth = oldLineWidth
+
+	rc.DrawLine(cx, cy, startPoint.X, startPoint.Y)
+	rc.DrawLine(cx, cy, endPoint.X, endPoint.Y)
+}
+
+func (rc *rasterContext) DrawCircle(xc, yc, r int) {
+	rc.DrawEllipse(xc, yc, r, int(float64(r)*rc.aspect))
+}
+
+func (rc *rasterContext) DrawEllipse(xc, yc, rx, ry int) {
+	rc.DrawEllipticalArc(xc, yc, rx, ry, 0, 360)
+}
+
+func (rc *rasterContext) DrawEllipticalArc(x, y, rx, ry, startAngle, endAngle int) {
+	if startAngle == endAngle {
+		return
+	}
+	rows := newScanRows()
+	if startAngle > endAngle {
+		rc.scanEllipse(x, y, 0, endAngle, rx, ry, rows)
+		rc.scanEllipse(x, y, startAngle, 360, rx, ry, rows)
+	} else {
+		rc.scanEllipse(x, y, startAngle, endAngle, rx, ry, rows)
+	}
+	rc.drawScan(rows)
+}
+
+func (rc *rasterContext) DrawFilledEllipse(xc, yc, rx, ry int) {
+	rows := newScanRows()
+	rc.scanEllipse(xc, yc, 0, 360, rx, ry, rows)
+	rc.fillScan(rows)
+	rc.drawScan(rows)
+}
+
+func (rc *rasterContext) DrawImage(x0, y0 int, im *image.Paletted, mode WriteMode) {
+	// TODO: write mode
+	w := minInt(rc.viewport.Dx(), im.Bounds().Dx())
+	h := minInt(rc.viewport.Dy(), im.Bounds().Dy())
+	if x0+w > rc.viewport.Dx() {
+		w = rc.viewport.Dx() - x0
+	}
+	if y0+h > rc.viewport.Dy() {
+		h = rc.viewport.Dy() - y0
+	}
+	switch mode {
+	case WriteModeNormal:
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] = im.Pix[y*im.Stride+x]
+			}
+		}
+	case WriteModeAND:
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] &= im.Pix[y*im.Stride+x]
+			}
+		}
+	case WriteModeNOT:
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] &= ^im.Pix[y*im.Stride+x]
+			}
+		}
+	case WriteModeOR:
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] |= im.Pix[y*im.Stride+x]
+			}
+		}
+	case WriteModeXOR:
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] ^= im.Pix[y*im.Stride+x]
+			}
+		}
+	default:
+		panic(fmt.Sprintf("Unsupported write mode %v to DrawImage", mode))
+	}
+}
+
+func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
+	lYDelta := y2 - y1
+	if lYDelta < 0 {
+		lYDelta = -lYDelta
+	}
+	lXDelta := x2 - x1
+	if lXDelta < 0 {
+		lXDelta = -lXDelta
+	}
+	//var drawUpdates = updates ?? new List<Rectangle>();
+
+	var offset int
+	if lXDelta == 0 {
+		rc.fillY(x1, minInt(y1, y2), lYDelta+1, &offset)
+	} else if lYDelta == 0 {
+		rc.fillX(y1, minInt(x1, x2), lXDelta+1, &offset)
+	} else if lXDelta >= lYDelta {
+		lAdvance := 1
+		var pos Point
+		var lStep int
+		if y1 < y2 {
+			pos = Point{X: x1, Y: y1}
+			if x1 > x2 {
+				lStep = -1
+			} else {
+				lStep = 1
+			}
+		} else {
+			pos = Point{X: x2, Y: y2}
+			if x2 > x1 {
+				lStep = -1
+			} else {
+				lStep = 1
+			}
+		}
+
+		lWholeStep := (lXDelta / lYDelta) * lStep
+		lAdjUp := (lXDelta % lYDelta)
+		lAdjDown := lYDelta * 2
+		lError := lAdjUp - lAdjDown
+		lAdjUp *= 2
+
+		lStartLength := (lWholeStep / 2) + lStep
+		lEndLength := lStartLength
+		if (lAdjUp == 0) && ((lWholeStep & 0x01) == 0) {
+			lStartLength -= lStep
+		}
+
+		if (lWholeStep & 0x01) != 0 {
+			lError += lYDelta
+		}
+
+		rc.fillX(pos.Y, pos.X, lStartLength, &offset)
+		pos.X += lStartLength
+		pos.Y += lAdvance
+
+		for lCount := 0; lCount < lYDelta-1; lCount++ {
+			lRunLength := lWholeStep
+			lError += lAdjUp
+			if lError > 0 {
+				lRunLength += lStep
+				lError -= lAdjDown
+			}
+			rc.fillX(pos.Y, pos.X, lRunLength, &offset)
+			pos.X += lRunLength
+			pos.Y += lAdvance
+		}
+		rc.fillX(pos.Y, pos.X, lEndLength, &offset)
+	} else if lXDelta < lYDelta {
+		var pos Point
+		var lAdvance int
+		if y1 < y2 {
+			pos = Point{X: x1, Y: y1}
+			if x1 > x2 {
+				lAdvance = -1
+			} else {
+				lAdvance = 1
+			}
+		} else {
+			pos = Point{X: x2, Y: y2}
+			if x2 > x1 {
+				lAdvance = -1
+			} else {
+				lAdvance = 1
+			}
+		}
+
+		lWholeStep := lYDelta / lXDelta
+		lAdjUp := (lYDelta % lXDelta)
+		lAdjDown := lXDelta * 2
+		lError := lAdjUp - lAdjDown
+		lAdjUp *= 2
+		lStartLength := (lWholeStep / 2) + 1
+		lEndLength := lStartLength
+		if lAdjUp == 0 && (lWholeStep&0x01) == 0 {
+			lStartLength--
+		}
+		if (lWholeStep & 0x01) != 0 {
+			lError += lXDelta
+		}
+
+		rc.fillY(pos.X, pos.Y, lStartLength, &offset)
+		pos.Y += lStartLength
+		pos.X += lAdvance
+
+		for lCount := 0; lCount < (lXDelta - 1); lCount++ {
+			lRunLength := lWholeStep
+			lError += lAdjUp
+			if lError > 0 {
+				lRunLength++
+				lError -= lAdjDown
+			}
+
+			rc.fillY(pos.X, pos.Y, lRunLength, &offset)
+			pos.Y += lRunLength
+			pos.X += lAdvance
+		}
+		rc.fillY(pos.X, pos.Y, lEndLength, &offset)
+	}
+	//if (updates == null)
+	//	UpdateRegion(drawUpdates);
+}
+
+//func (rc *rasterContext) DrawLine(x0, y0, x1, y1 int) {
+//	if rc.lineWidth == 1 {
+//		if x0 == x1 && y0 == y1 {
+//			setPixel(rc.im, x0, y0, rc.fgColor)
+//		} else if rc.linePattern == 0xffff {
+//			drawLine(rc.im, x0, y0, x1, y1, rc.fgColor)
+//		} else {
+//			drawPatternedLine(rc.im, x0, y0, x1, y1, bitPattern(rc.linePattern, rc.fgColor, color.RGBA{}))
+//		}
+//	} else {
+//		sideWidth := float64(rc.lineWidth) / 2
+//		if x0 == x1 && y0 == y1 {
+//			// TODO: what does lineWidth do here?
+//			setPixel(rc.im, x0, y0, rc.fgColor)
+//		} else if rc.linePattern == 0xffff {
+//			drawVarThickLine(rc.im, x0, y0, x1, y1, fixedWidth(sideWidth), fixedWidth(sideWidth), rc.fgColor)
+//		} else {
+//			log.Printf("Pattern not supported for line thickness > 1")
+//			drawVarThickLine(rc.im, x0, y0, x1, y1, fixedWidth(sideWidth), fixedWidth(sideWidth), rc.fgColor)
+//		}
+//	}
+//}
+
+func (rc *rasterContext) DrawFilledPolygon(points []Point) {
+	if len(points) <= 1 {
+		return
+	}
+
+	rows := newScanRows()
+
+	if !points[0].In(rc.viewport) {
+		return
+	}
+	for i := 1; i < len(points); i++ {
+		/*if (!viewPort.Contains (points [i]))
+		return;*/
+		scanLines(i-1, i, rows, points, false)
+	}
+	scanLines(len(points)-1, 0, rows, points, false)
+
+	if rc.fillPattern != fillPatterns[0] {
+		for i, row := range rows {
+			y := i - 1
+			if len(row) != 0 {
+				sort.Slice(row, func(i, j int) bool {
+					return row[i] < row[j]
+				})
+				on := false
+				lastx := -1
+				for _, curx := range row {
+					if on {
+						rc.DrawFilledRectangle(lastx, y, curx, y)
+					}
+					on = !on
+					lastx = curx
+				}
+			}
+		}
+	}
+	if rc.fgColor != 0 {
+		rc.DrawPolygon(points, true)
+	}
+}
+
+func (rc *rasterContext) fillX(y, startx, count int, offset *int) {
+	starty := y - rc.lineWidth/2
+	endy := starty + rc.lineWidth - 1
+	endx := startx + count
+	if count > 0 {
+		endx--
+	} else {
+		endx++
+		*offset -= count
+	}
+
+	if starty < 0 {
+		starty = 0
+	}
+	if endy >= rc.viewport.Max.Y {
+		endy = rc.viewport.Max.Y - 1
+	}
+
+	inc := 1
+	if count < 0 {
+		inc = -1
+	}
+	if startx > endx {
+		startx, endx = endx, startx
+	}
+
+	if startx >= rc.viewport.Max.X {
+		return
+	}
+	if startx < 0 {
+		startx = 0
+	}
+	if endx >= rc.viewport.Max.X {
+		endx = rc.viewport.Max.X - 1
+	}
+
+	for x := startx; x <= endx; x++ {
+		//if lineStyleBits[Math.Abs(offset % lineStyleBits.Length)] {
+		if rc.linePattern>>(15-(*offset&15))&1 != 0 {
+			for cy := starty; cy <= endy; cy++ {
+				rc.setPixel(x, cy, rc.fgColor)
+			}
+		}
+		*offset += inc
+	}
+	if count < 0 {
+		*offset -= count
+	}
+}
+
+func (rc *rasterContext) fillY(x, starty, count int, offset *int) {
+	startx := x - rc.lineWidth/2
+	endx := startx + rc.lineWidth - 1
+	endy := starty + count
+	if count > 0 {
+		endy--
+	} else {
+		endy++
+		*offset += count
+	}
+
+	if startx < 0 {
+		startx = 0
+	}
+	if endx >= rc.w {
+		endx = rc.w - 1
+	}
+
+	if starty > endy {
+		starty, endy = endy, starty
+	}
+
+	if starty >= rc.h {
+		return
+	}
+	if starty < 0 {
+		starty = 0
+	}
+	if endy >= rc.h {
+		endy = rc.h - 1
+	}
+	for y := starty; y <= endy; y++ {
+		//if (lineStyleBits[Math.Abs(offset++ % lineStyleBits.Length)]) {
+		if rc.linePattern>>(15-(*offset&15))&1 != 0 {
+			for cx := startx; cx <= endx; cx++ {
+				rc.setPixel(cx, y, rc.fgColor)
+			}
+		}
+		*offset++
+	}
+	if count < 0 {
+		*offset += count
+	}
+}
+
+func (rc *rasterContext) DrawPolygon(points []Point, closed bool) {
+	if len(points) == 0 {
+		return
+	}
+	lastPoint := points[0]
+	for _, p := range points[1:] {
+		rc.DrawLine(lastPoint.X, lastPoint.Y, p.X, p.Y)
+		lastPoint = p
+	}
+	if closed {
+		rc.DrawLine(lastPoint.X, lastPoint.Y, points[0].X, points[0].Y)
+	}
+	// TODO: corners of lines shouldn't overlap as that will affect drawing modes like XOR
+}
+
+func (rc *rasterContext) DrawRectangle(x0, y0, x1, y1 int) {
+	if x0 > x1 {
+		x0, x1 = x1, x0
+	}
+	if y0 > y1 {
+		y0, y1 = y1, y0
+	}
+	// TODO: clipping for optimization
+	// TODO: optimize for lines
+	for y := y0; y <= y1; y++ {
+		rc.SetPixel(x0, y)
+		rc.SetPixel(x1, y)
+	}
+	for x := x0; x <= x1; x++ {
+		rc.SetPixel(x, y0)
+		rc.SetPixel(x, y1)
+	}
+}
+
+func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
+	if x0 > x1 {
+		x0, x1 = x1, x0
+	}
+	if y0 > y1 {
+		y0, y1 = y1, y0
+	}
+
+	if rc.fillPattern == fillPatterns[1] {
+		for y := y0; y <= y1; y++ {
+			for x := x0; x <= x1; x++ {
+				rc.setPixel(x, y, rc.fillColor)
+			}
+		}
+	} else {
+		ypat := y0 & 7
+		for y := y0; y <= y1; y++ {
+			xpatmask := (byte)(128 >> (x0 & 7))
+			pat := rc.fillPattern[ypat]
+			for x := x0; x <= x1; x++ {
+				if (pat & xpatmask) != 0 {
+					rc.setPixel(x, y, rc.fillColor)
+				} else {
+					rc.setPixel(x, y, rc.bgColor)
+				}
+				xpatmask >>= 1
+				if xpatmask == 0 {
+					xpatmask = 128
+				}
+			}
+			ypat = (ypat + 1) & 7
+		}
+	}
+
+	// TODO: clipping for optimization
+	// TODO: optimize for lines
+}
+
+// func (rc *rasterContext) fillColorForXY(x, y int) byte {
+// 	if (rc.fillPattern[y&7]>>(7-(x&7)))&1 == 0 {
+// 		return rc.bgColor
+// 	}
+// 	return rc.fillColor
+// }
+
+func (rc *rasterContext) DrawRoundedRectangle(x, y, width, height, r float64) {
+	panic("TODO")
+}
+
+func (rc *rasterContext) DrawText(s string) {
+	rc.DrawTextXY(rc.curX, rc.curY, s)
+}
+
+func (rc *rasterContext) DrawTextXY(x, y int, s string) {
+	if s == "" {
+		return
+	}
+	oldLineWidth := rc.lineWidth
+	rc.lineWidth = 1
+	oldLinePattern := rc.linePattern
+	rc.linePattern = linePatterns[0]
+
+	font := fonts[rc.font]
+	_, textHeight := font.TextSize(s, rc.charSize, rc.textDirection == TextDirectionVertical)
+	if rc.textDirection == TextDirectionVertical {
+		y += textHeight
+	}
+	for _, c := range s {
+		width := font.DrawCharacter(rc, byte(c), x, y, rc.charSize, rc.textDirection == TextDirectionVertical)
+		if rc.textDirection == TextDirectionHorizontal {
+			x += width
+		} else {
+			y -= width
+		}
+	}
+
+	rc.lineWidth = oldLineWidth
+	rc.linePattern = oldLinePattern
+}
+
+func (rc *rasterContext) MoveTo(x, y int) {
+	rc.curX = x
+	rc.curY = y
+}
+
+func (rc *rasterContext) LineTo(x, y int) {
+	rc.DrawLine(rc.curX, rc.curY, x, y)
+	rc.curX = x
+	rc.curY = y
+}
+
+type lineInfo struct {
+	x1, x2, y int
+}
+
+type fillLineInfo struct {
+	lineInfo
+	dir int
+}
+
+func (rc *rasterContext) Flood(x, y int, border byte) {
+	fillLines := make([][]lineInfo, rc.h)
+	var pointStack []fillLineInfo
+
+	if x < 0 || x >= rc.w || y < 0 || y >= rc.h {
+		return
+	}
+
+	if rc.getPixel(x, y) != border {
+		li, found := rc.findLine(x, y, border)
+		if found {
+			fillLines[li.y] = append(fillLines[li.y], li)
+			pointStack = append(pointStack, fillLineInfo{lineInfo: li, dir: 1})
+			pointStack = append(pointStack, fillLineInfo{lineInfo: li, dir: -1})
+			for len(pointStack) > 0 {
+				fli := pointStack[len(pointStack)-1]
+				pointStack = pointStack[:len(pointStack)-1]
+
+				cury := fli.y + fli.dir
+				if cury < rc.h && cury >= 0 {
+					for cx := fli.x1; cx <= fli.x2; cx++ {
+						if rc.getPixel(cx, cury) == border {
+							// it's a border color, so don't scan any more this direction
+							continue
+						}
+						if alreadyDrawn(fillLines, cx, cury) {
+							continue // already been here
+						}
+						li, found = rc.findLine(cx, cury, border) // find the borders on this line
+						if found {
+							fillLines[li.y] = append(fillLines[li.y], li)
+							cx = li.x2
+							pointStack = append(pointStack, fillLineInfo{lineInfo: li, dir: fli.dir})
+							if rc.fillColor != 0 {
+								// bgi doesn't go backwards when filling black!  why?  dunno.  it just does.
+								// if we go out of current line's bounds, check the opposite dir for those
+								if li.x2 > fli.x2 {
+									pointStack = append(pointStack, fillLineInfo{lineInfo: lineInfo{y: li.y, x1: fli.x2 + 1, x2: li.x2}, dir: -fli.dir})
+								}
+								if li.x1 < fli.x1 {
+									pointStack = append(pointStack, fillLineInfo{lineInfo: lineInfo{y: li.y, x1: li.x1, x2: fli.x1 - 1}, dir: -fli.dir})
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	for _, line := range fillLines {
+		for _, cli := range line {
+			rc.DrawFilledRectangle(cli.x1, cli.y, cli.x2, cli.y)
+		}
+	}
+}
+
+func alreadyDrawn(fillLines [][]lineInfo, x, y int) bool {
+	for _, li := range fillLines[y] {
+		if y == li.y && x >= li.x1 && x <= li.x2 {
+			return true
+		}
+	}
+	return false
+}
+
+func (rc *rasterContext) findLine(x, y int, border byte) (lineInfo, bool) {
+	// find end pixel
+	endx := rc.w - 1
+	for xi := x; xi < rc.w; xi++ {
+		if rc.getPixel(xi, y) == border {
+			endx = xi - 1
+			break
+		}
+	}
+
+	// find beginning pixel
+	startx := 0
+	for xi := x - 1; xi >= 0; xi-- {
+		if rc.getPixel(xi, y) == border {
+			startx = xi + 1
+			break
+		}
+	}
+
+	// a weird condition for solid fills and the sides of the screen
+	if (startx == 0 || endx == rc.w-1) && (endx == startx) {
+		return lineInfo{}, false
+	}
+
+	return lineInfo{y: y, x1: startx, x2: endx}, true
+}
+
+func (rc *rasterContext) GetImage(x0, y0, x1, y1 int) *image.Paletted {
+	if x1 < x0 {
+		x0, x1 = x1, x0
+	}
+	if y1 < y0 {
+		y0, y1 = y1, y0
+	}
+	im := image.NewPaletted(image.Rect(0, 0, x1-x0+1, y1-y0+1), append([]color.Color(nil), rc.im.Palette...))
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			im.Set(x-x0, y-y0, rc.im.At(x, y))
+		}
+	}
+	return im
+}
+
+func (rc *rasterContext) Image() *image.Paletted {
+	return rc.im
+}
+
+func (rc *rasterContext) SetFillColor(c byte) {
+	rc.fillColor = c
+}
+
+func (rc *rasterContext) SetFillPattern(pattern [8]uint8) {
+	rc.fillPattern = pattern
+}
+
+func (rc *rasterContext) SetFGColor(c byte) {
+	rc.fgColor = c
+}
+
+func (rc *rasterContext) SetBGColor(c byte) {
+	rc.bgColor = c
+}
+
+func (rc *rasterContext) SetLinePattern(p uint16) {
+	rc.linePattern = p
+}
+
+func (rc *rasterContext) SetLineWidth(w int) {
+	rc.lineWidth = w
+}
+
+func (rc *rasterContext) SetTextStyle(font int, direction TextDirection, size int) {
+	if size < 1 {
+		size = 1
+	} else if size > 10 {
+		size = 10
+	}
+	// TODO
+	if font >= len(fonts) {
+		panic(fmt.Sprintf("Unsupported font %d", font))
+	}
+	rc.font = font
+	rc.textDirection = direction
+	rc.charSize = size
+}
+
+func (rc *rasterContext) SetWriteMode(mode WriteMode) {
+	rc.writeMode = mode
+}
+
+func (rc *rasterContext) SetPixel(x, y int) {
+	rc.setPixel(x, y, rc.fgColor)
+}
+
+func (rc *rasterContext) setPixel(x, y int, c byte) {
+	if x >= rc.viewport.Min.X && x < rc.viewport.Max.X && y >= rc.viewport.Min.Y && y < rc.viewport.Max.Y {
+		switch rc.writeMode {
+		case WriteModeAND:
+			rc.im.Pix[y*rc.im.Stride+x] &= c
+		case WriteModeOR:
+			rc.im.Pix[y*rc.im.Stride+x] |= c
+		case WriteModeXOR:
+			rc.im.Pix[y*rc.im.Stride+x] ^= c
+		case WriteModeNOT:
+			rc.im.Pix[y*rc.im.Stride+x] &= ^c
+		default:
+			rc.im.Pix[y*rc.im.Stride+x] = c
+		}
+	}
+}
+
+func (rc *rasterContext) getPixel(x, y int) byte {
+	if x >= 0 && x < rc.w && y >= 0 && y < rc.h {
+		return rc.im.Pix[y*rc.im.Stride+x]
+	}
+	return 0
+}
+
+func scanLines(startIndex, endIndex int, rows [][]int, points []Point, full bool) {
+	scanLine(points[startIndex], points[endIndex], rows, full)
+}
+
+func scanLine(start, end Point, rows [][]int, full bool) {
+	ydelta := absInt(end.Y - start.Y)
+
+	if full || start.Y < end.Y {
+		addScanRow(rows, start.X, start.Y)
+	}
+	if ydelta > 0 {
+		xdelta := end.X - start.X
+		if start.Y > end.Y {
+			xdelta = start.X - end.X
+		}
+		minX := start.X
+		if start.Y > end.Y {
+			minX = end.X
+		}
+		posY := minInt(start.Y, end.Y)
+
+		posY++
+		for count := 1; count < ydelta; count++ {
+			posX := (xdelta * count / ydelta) + minX
+
+			if posY >= 0 && posY < len(rows) {
+				addScanRow(rows, posX, posY)
+			}
+			posY++
+		}
+	}
+	if full || end.Y < start.Y {
+		addScanRow(rows, end.X, end.Y)
+	}
+}
+
+func (rc *rasterContext) fillScan(rows [][]int) {
+	for y := 0; y < len(rows)-2; y++ {
+		row := rows[y+1]
+		if len(row) != 0 {
+			sort.Ints(row)
+			rc.DrawFilledRectangle(row[0], y, row[len(row)-1], y)
+		}
+	}
+}
+
+func (rc *rasterContext) drawScan(rows [][]int) {
+	for i, row := range rows {
+		for _, x := range row {
+			rc.SetPixel(x, i-1)
+		}
+	}
+}
+
+func (rc *rasterContext) scanEllipse(x, y, startAngle, endAngle, radiusx, radiusy int, rows [][]int) {
+	// check if valid angles
+	if startAngle > endAngle {
+		startAngle, endAngle = endAngle, startAngle
+	}
+
+	radiusx = maxInt(1, radiusx)
+	radiusy = maxInt(1, radiusy)
+
+	diameterx := radiusx * 2
+	diametery := radiusy * 2
+	b1 := diametery & 1
+	stopx := 4 * (1 - diameterx) * diametery * diametery
+	stopy := 4 * (b1 + 1) * diameterx * diameterx // error increment
+	er := stopx + stopy + b1*diameterx*diameterx  // error of 1 step
+
+	xoffset := radiusx
+	yoffset := 0
+	incx := 8 * diameterx * diameterx
+	incy := 8 * diametery * diametery
+
+	aspect := float64(radiusx) / float64(radiusy)
+
+	// calculate horizontal fill angle
+	var horizontalAngle float64
+	if radiusx < radiusy {
+		horizontalAngle = 90.0 - (45.0 * aspect)
+	} else {
+		horizontalAngle = 45.0 / aspect
+	}
+
+	for {
+		e2 := 2 * er
+		var angle = math.Atan(float64(yoffset)*aspect/float64(xoffset)) * rad2deg
+
+		rc.symmetryScan(x, y, startAngle, endAngle, xoffset, yoffset, roundToInt(angle), angle <= horizontalAngle, rows)
+		if math.Abs(angle-horizontalAngle) < 1 {
+			rc.symmetryScan(x, y, startAngle, endAngle, xoffset, yoffset, roundToInt(angle), !(angle <= horizontalAngle), rows)
+		}
+
+		if e2 <= stopy {
+			yoffset++
+			//er += stopy += incx;
+			stopy += incx
+			er += stopy
+		}
+		if e2 >= stopx {
+			xoffset--
+			//er += stopx += incy;
+			stopx += incy
+			er += stopx
+		}
+		if xoffset < 0 {
+			break
+		}
+	}
+
+	xoffset++
+	for yoffset < radiusy {
+		var angle = math.Atan(float64(yoffset)*aspect/float64(xoffset)) * rad2deg
+		rc.symmetryScan(x, y, startAngle, endAngle, xoffset, yoffset, roundToInt(angle), angle <= horizontalAngle, rows)
+		if angle == horizontalAngle {
+			rc.symmetryScan(x, y, startAngle, endAngle, xoffset, yoffset, roundToInt(angle), !(angle <= horizontalAngle), rows)
+		}
+		yoffset++
+	}
+}
+
+func inAngle(angle, startAngle, endAngle int) bool {
+	return angle >= startAngle && angle <= endAngle
+}
+
+func (rc *rasterContext) symmetryScan(x, y, startAngle, endAngle, xoffset, yoffset, angle int, horizontal bool, rows [][]int) {
+	if rc.lineWidth == 1 {
+		if inAngle(angle, startAngle, endAngle) {
+			addScanRow(rows, x+xoffset, y-yoffset)
+		}
+		if inAngle(180-angle, startAngle, endAngle) {
+			addScanRow(rows, x-xoffset, y-yoffset)
+		}
+		if inAngle(180+angle, startAngle, endAngle) {
+			addScanRow(rows, x-xoffset, y+yoffset)
+		}
+		if inAngle(360-angle, startAngle, endAngle) {
+			addScanRow(rows, x+xoffset, y+yoffset)
+		}
+	} else {
+		offset := rc.lineWidth / 2
+		if horizontal {
+			if inAngle(angle, startAngle, endAngle) {
+				addScanHorizontal(rows, x+xoffset-offset, y-yoffset, rc.lineWidth)
+			}
+			if inAngle(180-angle, startAngle, endAngle) {
+				addScanHorizontal(rows, x-xoffset-offset, y-yoffset, rc.lineWidth)
+			}
+			if inAngle(180+angle, startAngle, endAngle) {
+				addScanHorizontal(rows, x-xoffset-offset, y+yoffset, rc.lineWidth)
+			}
+			if inAngle(360-angle, startAngle, endAngle) {
+				addScanHorizontal(rows, x+xoffset-offset, y+yoffset, rc.lineWidth)
+			}
+		} else {
+			if inAngle(angle, startAngle, endAngle) {
+				addScanVertical(rows, x+xoffset, y-yoffset-offset, rc.lineWidth)
+			}
+			if inAngle(180-angle, startAngle, endAngle) {
+				addScanVertical(rows, x-xoffset, y-yoffset-offset, rc.lineWidth)
+			}
+			if inAngle(180+angle, startAngle, endAngle) {
+				addScanVertical(rows, x-xoffset, y+yoffset-offset, rc.lineWidth)
+			}
+			if inAngle(360-angle, startAngle, endAngle) {
+				addScanVertical(rows, x+xoffset, y+yoffset-offset, rc.lineWidth)
+			}
+		}
+	}
+}
+
+func addScanVertical(rows [][]int, x, y, count int) {
+	for i := 0; i < count; i++ {
+		addScanRow(rows, x, y+i)
+	}
+}
+
+func addScanHorizontal(rows [][]int, x, y, count int) {
+	for i := 0; i < count; i++ {
+		addScanRow(rows, x+i, y)
+	}
+}
+
+func addScanRow(rows [][]int, x, y int) {
+	if y < -1 || y > 350 {
+		return
+	}
+	y++
+	rows[y] = append(rows[y], x)
+}
+
+func newScanRows() [][]int {
+	return make([][]int, 352)
+}
+
+func angleSize(angle, rx, ry int) Point {
+	return Point{roundToInt(math.Cos(float64(angle)*deg2rad) * float64(rx)),
+		-roundToInt(math.Sin(float64(angle)*deg2rad) * float64(ry))}
+}
