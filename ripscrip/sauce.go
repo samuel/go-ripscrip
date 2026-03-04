@@ -20,6 +20,7 @@ type Sauce struct {
 	TInfo2   int16
 	TInfo3   int16
 	TInfo4   int16
+	Comments byte
 	Flags    byte
 	// Filler [22]byte
 }
@@ -99,7 +100,8 @@ func parseSauce(l string) *Sauce {
 		TInfo2:   int16(uint16(l[98]) | (uint16(l[99]) << 8)),
 		TInfo3:   int16(uint16(l[100]) | (uint16(l[101]) << 8)),
 		TInfo4:   int16(uint16(l[102]) | (uint16(l[103]) << 8)),
-		Flags:    l[104],
+		Comments: l[104],
+		Flags:    l[105],
 	}
 }
 

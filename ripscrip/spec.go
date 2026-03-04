@@ -464,14 +464,14 @@ var commands = map[commandKey]*commandInfo{
 	{level: 0, cmd: 'm'}: {
 		name:     "RIP_MOVE",
 		function: "Move the current drawing position to (X,Y)",
-		//Uses Draw Color:  NO
-		//Uses Line Pattern:  NO
-		//Uses Line Thick:  NO
-		//Uses Fill Color:  NO
-		//Uses Fill Pattern:  NO
-		//Uses Write Mode:  NO
-		//Uses Font Sizes:  NO
-		//Uses Viewport:  YES
+		// Uses Draw Color:  NO
+		// Uses Line Pattern:  NO
+		// Uses Line Thick:  NO
+		// Uses Fill Color:  NO
+		// Uses Fill Pattern:  NO
+		// Uses Write Mode:  NO
+		// Uses Font Sizes:  NO
+		// Uses Viewport:  YES
 		st: &Move{},
 	},
 	{level: 0, cmd: 'o'}: {
@@ -520,14 +520,14 @@ var commands = map[commandKey]*commandInfo{
 	{level: 0, cmd: 'A'}: {
 		name:     "RIP_ARC",
 		function: "Draw circular arc in current color/line thickness",
-		//Uses Draw Color:  YES
-		//Uses Line Pattern:  NO
-		//Uses Line Thick:  YES
-		//Uses Fill Color:  NO
-		//Uses Fill Pattern:  NO
-		//Uses Write Mode:  NO
-		//Uses Font Sizes:  NO
-		//Uses Viewport:  YES
+		// Uses Draw Color:  YES
+		// Uses Line Pattern:  NO
+		// Uses Line Thick:  YES
+		// Uses Fill Color:  NO
+		// Uses Fill Pattern:  NO
+		// Uses Write Mode:  NO
+		// Uses Font Sizes:  NO
+		// Uses Viewport:  YES
 		st: &Arc{},
 	},
 	{level: 0, cmd: 'B'}: {
@@ -549,7 +549,7 @@ var commands = map[commandKey]*commandInfo{
 	{level: 0, cmd: 'E'}: {
 		name:     "RIP_ERASE_VIEW",
 		function: "Clear Graphics Window to current background color",
-		st:       &EraseWindow{},
+		st:       &EraseView{},
 	},
 	{level: 0, cmd: 'F'}: {
 		name:            "RIP_FILL",
@@ -641,14 +641,14 @@ var commands = map[commandKey]*commandInfo{
 	{level: 0, cmd: 'T'}: {
 		name:     "RIP_TEXT",
 		function: "Draw text in current font/color at current spot",
-		//Uses Draw Color:  YES
-		//Uses Line Pattern:  NO
-		//Uses Line Thick:  NO
-		//Uses Fill Color:  NO
-		//Uses Fill Pattern:  NO
-		//Uses Write Mode:  YES
-		//Uses Font Sizes:  YES
-		//Uses Viewport:  YES
+		// Uses Draw Color:  YES
+		// Uses Line Pattern:  NO
+		// Uses Line Thick:  NO
+		// Uses Fill Color:  NO
+		// Uses Fill Pattern:  NO
+		// Uses Write Mode:  YES
+		// Uses Font Sizes:  YES
+		// Uses Viewport:  YES
 		st: &Text{},
 	},
 	{level: 0, cmd: 'V'}: {
@@ -722,14 +722,14 @@ var commands = map[commandKey]*commandInfo{
 	{level: 1, cmd: 't'}: {
 		name:     "RIP_REGION_TEXT",
 		function: "Display a line of text in rectangular text region",
-		//Uses Draw Color:  YES
-		//Uses Line Pattern:  NO
-		//Uses Line Thick:  NO
-		//Uses Fill Color:  NO
-		//Uses Fill Pattern:  NO
-		//Uses Write Mode:  YES
-		//Uses Font Sizes:  YES
-		//Uses Viewport:  YES                                               > v1.54
+		// Uses Draw Color:  YES
+		// Uses Line Pattern:  NO
+		// Uses Line Thick:  NO
+		// Uses Fill Color:  NO
+		// Uses Fill Pattern:  NO
+		// Uses Write Mode:  YES
+		// Uses Font Sizes:  YES
+		// Uses Viewport:  YES                                               > v1.54
 		st: &RegionText{},
 	},
 	{level: 1, cmd: 'B'}: {
