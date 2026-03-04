@@ -43,7 +43,7 @@ func NewWriter(w io.Writer) *Writer {
 
 func (w *Writer) Command(cmd Command) error {
 	cmdTyp := reflect.TypeOf(cmd)
-	if cmdTyp.Kind() == reflect.Ptr {
+	if cmdTyp.Kind() == reflect.Pointer {
 		cmdTyp = cmdTyp.Elem()
 	}
 	cmdKey := commandTypes[cmdTyp]
@@ -58,7 +58,7 @@ func (w *Writer) Command(cmd Command) error {
 	info := infoForStruct(cmdTyp)
 	if len(info.fields) != 0 {
 		val := reflect.ValueOf(cmd)
-		if val.Kind() == reflect.Ptr {
+		if val.Kind() == reflect.Pointer {
 			val = val.Elem()
 		}
 		for _, f := range info.fields {

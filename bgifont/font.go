@@ -109,7 +109,7 @@ func Load(r io.Reader) (*Font, error) {
 		charWidths[i] = int(hdr[i])
 	}
 
-	for c := 0; c < numChar; c++ {
+	for c := range numChar {
 		char, err := decodeCharacter(buf[strokeDefOffset+charDefOffsets[c]:], charWidths[c])
 		if err != nil {
 			return nil, err

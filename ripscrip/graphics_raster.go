@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -98,7 +99,7 @@ func (rc *rasterContext) DrawBezier(points []Point, segments int) {
 		x3 := 0.0
 		y3 := 0.0
 		br := float64(v) / float64(segments)
-		for i := 0; i < 4; i++ {
+		for i := range 4 {
 			ar := bezier(br, i)
 			x3 += float64(points[i].X) * ar
 			y3 += float64(points[i].Y) * ar
@@ -404,9 +405,7 @@ func (rc *rasterContext) DrawFilledPolygon(points []Point) {
 		for i, row := range rows {
 			y := i - 1
 			if len(row) != 0 {
-				sort.Slice(row, func(i, j int) bool {
-					return row[i] < row[j]
-				})
+				slices.Sort(row)
 				on := false
 				lastx := -1
 				for _, curx := range row {
@@ -1010,13 +1009,13 @@ func (rc *rasterContext) symmetryScan(x, y, startAngle, endAngle, xoffset, yoffs
 }
 
 func addScanVertical(rows [][]int, x, y, count int) {
-	for i := 0; i < count; i++ {
+	for i := range count {
 		addScanRow(rows, x, y+i)
 	}
 }
 
 func addScanHorizontal(rows [][]int, x, y, count int) {
-	for i := 0; i < count; i++ {
+	for i := range count {
 		addScanRow(rows, x+i, y)
 	}
 }

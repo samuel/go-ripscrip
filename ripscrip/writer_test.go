@@ -21,14 +21,14 @@ func TestWriterLines(t *testing.T) {
 	}
 	const sz = 50
 	for thick := 1; thick < 4; thick++ {
-		for style := 0; style < 4; style++ {
+		for style := range 4 {
 			ox := sz + 2*sz*style
 			oy := sz + 2*sz*(thick-1)
 			if err := w.Command(&LineStyle{Style: style, Thick: thick}); err != nil {
 				t.Fatal(err)
 			}
 			da := math.Pi * 2 / 32
-			for i := 0; i < 32; i++ {
+			for i := range 32 {
 				x1, y1 := ox+int(math.Cos(da*float64(i))*sz+0.5), oy+int(math.Sin(da*float64(i))*sz+0.5)
 				if err := w.Command(&Line{X0: ox, Y0: oy, X1: x1, Y1: y1}); err != nil {
 					t.Fatal(err)
@@ -49,7 +49,7 @@ func TestWriterLines(t *testing.T) {
 	if err := w.Command(&Color{Color: 15}); err != nil {
 		t.Fatal(err)
 	}
-	for style := 0; style < 4; style++ {
+	for style := range 4 {
 		if err := w.Command(&LineStyle{Style: style, Thick: 1}); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func TestWriterBar(t *testing.T) {
 		t.Fatal(err)
 	}
 	const sz = 80
-	for pattern := 0; pattern < 8; pattern++ {
+	for pattern := range 8 {
 		ox := sz * (pattern % 4)
 		oy := sz * (pattern / 4)
 		if err := w.Command(&FillStyle{

@@ -121,32 +121,45 @@ func init() {
 		return ii < ji
 	})
 	for _, name := range names {
-		switch ext := strings.ToUpper(filepath.Ext(name)); ext {
-		case ".F08":
-			f, err := fontsFS.Open("fonts/" + name)
-			if err != nil {
-				panic(err)
-			}
-			defer f.Close()
-			fnt, err := loadBitmapFontReader(f, 8, 8)
-			if err != nil {
-				panic(err)
-			}
-			fonts = append(fonts, fnt)
-		case ".CHR":
-			f, err := fontsFS.Open("fonts/" + name)
-			if err != nil {
-				panic(fmt.Sprintf("Failed to load font %s: %s", name, err))
-			}
-			fnt, err := bgifont.Load(f)
-			if err != nil {
-				panic(fmt.Sprintf("Failed to parse font %s: %s", name, err))
-			}
-			fonts = append(fonts, bgiFont{fnt})
-		default:
-			panic(fmt.Sprintf("Unknown find extension %q", ext))
+		fnt, err := loadFontFromFontsFS(name)
+		if err != nil {
+			panic(err)
 		}
+		fonts = append(fonts, fnt)
 	}
+}
+
+func loadFontFromFontsFS(name string) (font, error) {
+	ext := strings.ToUpper(filepath.Ext(name))
+	switch ext {
+	case ".F08":
+		return loadBitmapFontFromFontsFS(name, 8, 8)
+	case ".CHR":
+		return loadBGIFontFromFontsFS(name)
+	}
+	return nil, fmt.Errorf("unknown find extension %q", ext)
+}
+
+func loadBitmapFontFromFontsFS(name string, w, h int) (font, error) {
+	f, err := fontsFS.Open("fonts/" + name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return loadBitmapFontReader(f, w, h)
+}
+
+func loadBGIFontFromFontsFS(name string) (font, error) {
+	f, err := fontsFS.Open("fonts/" + name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load font %s: %w", name, err)
+	}
+	defer f.Close()
+	fnt, err := bgifont.Load(f)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse font %s: %w", name, err)
+	}
+	return bgiFont{fnt}, nil
 }
 
 type bgiFont struct {

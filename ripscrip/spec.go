@@ -34,7 +34,7 @@ type commandInfo struct {
 }
 
 // Command is a RIPScrip command.
-type Command interface{}
+type Command any
 
 // RawText is any text that is not a RIPScrip command.
 type RawText struct {

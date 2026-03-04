@@ -148,11 +148,10 @@ func decodeCommand(line string) (Command, int, error) {
 	return st.(Command), len(origLine) - len(line), err
 }
 
-
-func decodeStruct(stValue reflect.Value, line string) (interface{}, int, error) {
+func decodeStruct(stValue reflect.Value, line string) (any, int, error) {
 	origLine := line
 	stType := stValue.Type()
-	if stType.Kind() == reflect.Ptr {
+	if stType.Kind() == reflect.Pointer {
 		stType = stValue.Elem().Type()
 	}
 	st := reflect.New(stType)
@@ -219,7 +218,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		if size <= 0 {
 			return 0, errors.New("missing valid MegaNum size >= 0")
 		}
-		for i := 0; i < n; i++ {
+		for i := range n {
 			v, err := decodeMegaNum(line[:size])
 			if err != nil {
 				return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
@@ -241,7 +240,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		line = line[2:]
 		sl := reflect.MakeSlice(field.Type(), n, n)
 		field.Set(sl)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			n, err := decodeValue(field.Index(i), size, line)
 			if err != nil {
 				return len(origLine) - len(line), err
@@ -253,7 +252,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if field.Kind() == reflect.Ptr {
+		if field.Kind() == reflect.Pointer {
 			field.Set(reflect.ValueOf(v))
 		} else {
 			field.Set(reflect.ValueOf(v).Elem())
