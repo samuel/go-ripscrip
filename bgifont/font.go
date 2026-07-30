@@ -58,7 +58,7 @@ func Load(r io.Reader) (*Font, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !bytes.Equal(buf[:8], magic[:]) {
+	if len(buf) < 8 || !bytes.Equal(buf[:8], magic[:]) {
 		return nil, InvalidFontError{Reason: "bad magic"}
 	}
 	hdr := buf[8:]
@@ -70,6 +70,9 @@ func Load(r io.Reader) (*Font, error) {
 		Description: string(hdr[:ix]),
 	}
 	hdr = hdr[ix+1:]
+	if len(hdr) < 12 {
+		return nil, InvalidFontError{Reason: "truncated header"}
+	}
 	headerSize := int(hdr[0]) | (int(hdr[1]) << 8)
 	if headerSize != 0x80 {
 		return nil, InvalidFontError{Reason: "bad header size"}
@@ -84,31 +87,44 @@ func Load(r io.Reader) (*Font, error) {
 	if hdr[4] != 0x01 || hdr[5] != 0x00 { // minimum major and minor version
 		return nil, InvalidFontError{Reason: "bad minimum version"}
 	}
+	if len(buf) < 0x80+16 {
+		return nil, InvalidFontError{Reason: "truncated character header"}
+	}
 	hdr = buf[0x80:]
 	if hdr[0] != '+' { // Signature byte, '+' means stroke font
 		return nil, InvalidFontError{Reason: "bad signature byte"}
 	}
 	numChar := int(hdr[1]) | (int(hdr[2]) << 8)
 	firstCharacter := int(hdr[4])
-	strokeDefOffset := int(hdr[5]) | (int(hdr[6]) << 8) + headerSize
+	strokeDefOffset := (int(hdr[5]) | (int(hdr[6]) << 8)) + headerSize
 	// scannable -> hdr[7] != 0
 	fnt.OriginTopOfCapital = int(int8(hdr[8]))
 	fnt.OriginToBaseline = int(int8(hdr[9]))
 	fnt.OriginToBottomDescender = int(int8(hdr[10]))
 	fnt.Name = string(hdr[11:15])
 	hdr = hdr[16:]
+	if numChar < 0 || len(hdr) < numChar*3 {
+		return nil, InvalidFontError{Reason: "truncated character tables"}
+	}
+	if firstCharacter+numChar > 256 {
+		return nil, InvalidFontError{Reason: "character range past 255"}
+	}
 	charDefOffsets := make([]int, numChar)
 	for i := range charDefOffsets {
 		charDefOffsets[i] = int(hdr[i*2]) | (int(hdr[i*2+1]) << 8)
 	}
 	hdr = hdr[numChar*2:]
 	charWidths := make([]int, numChar)
-	for i := range charDefOffsets {
+	for i := range charWidths {
 		charWidths[i] = int(hdr[i])
 	}
 
 	for c := range numChar {
-		char, err := decodeCharacter(buf[strokeDefOffset+charDefOffsets[c]:], charWidths[c])
+		off := strokeDefOffset + charDefOffsets[c]
+		if off < 0 || off > len(buf) {
+			return nil, InvalidFontError{Reason: "character definition offset out of range"}
+		}
+		char, err := decodeCharacter(buf[off:], charWidths[c])
 		if err != nil {
 			return nil, err
 		}

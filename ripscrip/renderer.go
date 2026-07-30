@@ -79,9 +79,18 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		// r.gc.SetViewport(image.Rect(cmd.X0, cmd.Y0, cmd.X1+1, cmd.Y1+1))
 	case *SetPalette:
 		for i, p := range cmd.Palette {
+			if p < 0 || p >= len(ega64ColorPalette) {
+				return fmt.Errorf("palette entry %d color %d out of range of EGA palette %d", i, p, len(ega64ColorPalette))
+			}
 			r.gc.SetPaletteColor(byte(i), ega64ColorPalette[p])
 		}
 	case *OnePalette:
+		if cmd.Color < 0 || cmd.Color >= 16 {
+			return fmt.Errorf("color %d out of range of palette %d", cmd.Color, 16)
+		}
+		if cmd.Value < 0 || cmd.Value >= len(ega64ColorPalette) {
+			return fmt.Errorf("palette color %d out of range of EGA palette %d", cmd.Value, len(ega64ColorPalette))
+		}
 		r.gc.SetPaletteColor(byte(cmd.Color), ega64ColorPalette[cmd.Value])
 	case *SetWriteMode:
 		r.gc.SetWriteMode(cmd.Mode)

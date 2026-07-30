@@ -93,6 +93,9 @@ func (p *Parser) Command() (Command, error) {
 
 func decodeCommand(line string) (Command, int, error) {
 	origLine := line
+	if line == "" {
+		return nil, 0, fmt.Errorf("empty command: %w", io.ErrUnexpectedEOF)
+	}
 	if line[0] != '|' {
 		ix := strings.IndexByte(line, '|')
 		if ix < 0 {
@@ -119,6 +122,9 @@ func decodeCommand(line string) (Command, int, error) {
 		if err != nil {
 			return nil, 0, fmt.Errorf("invalid command level number %q", line[:ix])
 		}
+	}
+	if ix >= len(line) {
+		return nil, 0, fmt.Errorf("missing command type: %w", io.ErrUnexpectedEOF)
 	}
 	cmdType := line[ix]
 	if cmdType == '$' {
@@ -172,6 +178,19 @@ func decodeStruct(stValue reflect.Value, line string) (stif any, n int, err erro
 	return st.Interface(), len(origLine) - len(line), nil
 }
 
+// decodeMegaNumPrefix decodes the first size characters of line as a MegaNum. It
+// returns io.ErrUnexpectedEOF (wrapped) if the line is too short.
+func decodeMegaNumPrefix(line string, size int) (int, error) {
+	if len(line) < size {
+		return 0, fmt.Errorf("need %d characters for MegaNum, have %d: %w", size, len(line), io.ErrUnexpectedEOF)
+	}
+	v, err := decodeMegaNum(line[:size])
+	if err != nil {
+		return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
+	}
+	return v, nil
+}
+
 func decodeValue(field reflect.Value, size int, line string) (int, error) {
 	origLine := line
 	switch field.Kind() {
@@ -198,9 +217,9 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		if size <= 0 {
 			return 0, errors.New("missing valid MegaNum size >= 0")
 		}
-		v, err := decodeMegaNum(line[:size])
+		v, err := decodeMegaNumPrefix(line, size)
 		if err != nil {
-			return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
+			return 0, err
 		}
 		field.SetInt(int64(v))
 		line = line[size:]
@@ -208,9 +227,9 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		if size <= 0 {
 			return 0, errors.New("missing valid MegaNum size >= 0")
 		}
-		v, err := decodeMegaNum(line[:size])
+		v, err := decodeMegaNumPrefix(line, size)
 		if err != nil {
-			return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
+			return 0, err
 		}
 		field.SetUint(uint64(v))
 		line = line[size:]
@@ -222,9 +241,9 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 			return 0, errors.New("missing valid MegaNum size >= 0")
 		}
 		for i := range n {
-			v, err := decodeMegaNum(line[:size])
+			v, err := decodeMegaNumPrefix(line, size)
 			if err != nil {
-				return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
+				return 0, err
 			}
 			f := field.Index(i)
 			switch f.Kind() {
@@ -236,9 +255,9 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 			line = line[size:]
 		}
 	case reflect.Slice:
-		n, err := decodeMegaNum(line[:2])
+		n, err := decodeMegaNumPrefix(line, 2)
 		if err != nil {
-			return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
+			return 0, err
 		}
 		line = line[2:]
 		sl := reflect.MakeSlice(field.Type(), n, n)

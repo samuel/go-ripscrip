@@ -7,7 +7,20 @@ const (
 	rad2deg = 180 / math.Pi
 )
 
+// maxCoord bounds the values roundToInt returns. It's far outside any drawable
+// coordinate, but keeps NaN and infinities from turning into huge integers that
+// make the drawing loops run effectively forever.
+const maxCoord = 1 << 20
+
 func roundToInt(val float64) int {
+	switch {
+	case math.IsNaN(val):
+		return 0
+	case val > maxCoord:
+		return maxCoord
+	case val < -maxCoord:
+		return -maxCoord
+	}
 	if val > 0 {
 		if math.Mod(val, 1) >= 0.5 {
 			return int(val) + 1

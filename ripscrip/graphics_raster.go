@@ -90,7 +90,9 @@ func (rc *rasterContext) SetPaletteColor(idx byte, col color.Color) {
 }
 
 func (rc *rasterContext) DrawBezier(points []Point, segments int) {
-	if len(points) == 0 {
+	// A cubic bezier needs all four control points, and at least one segment to
+	// step through. Anything less would divide by zero below.
+	if len(points) < 4 || segments < 1 {
 		return
 	}
 	x1 := points[0].X
