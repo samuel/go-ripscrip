@@ -97,6 +97,88 @@ func TestRenderImages(t *testing.T) {
 	}
 }
 
+// viewportImages are the corpus files that use RIP_VIEWPORT, with the rectangle
+// each one declares (inclusive corners, as they appear in the file).
+var viewportImages = []struct {
+	name           string
+	x0, y0, x1, y1 int
+}{
+	{name: "lthouse", x1: 639, y1: 287},
+	{name: "hound", x1: 639, y1: 348},
+	{name: "ripdelic", x1: 639, y1: 348},
+}
+
+// TestRenderViewportImages pins the rendering of the viewport-using files with
+// WithViewport enabled. The goldens next to the normal ones stay as the
+// viewport-off behaviour, so both are covered.
+func TestRenderViewportImages(t *testing.T) {
+	for _, p := range viewportImages {
+		t.Run(p.name, func(t *testing.T) {
+			f, err := os.Open("../testfiles/" + p.name + ".rip")
+			if err != nil {
+				t.Fatalf("Failed to open %s: %s", p.name, err)
+			}
+			img, err := Render(f, WithViewport(true))
+			f.Close()
+			if err != nil {
+				t.Fatalf("Failed to render %s: %s", p.name, err)
+			}
+
+			diffImg, expImg, err := compareImageToFile(img, "../testfiles/viewport/"+p.name+".png")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diffImg != nil {
+				encodeTestOutputPNG(t, diffImg, p.name+"_viewport_failed.png")
+				encodeTestOutputPNG(t, img, p.name+"_viewport_gen.png")
+				encodeTestOutputPNG(t, expImg, p.name+"_viewport_exp.png")
+				t.Errorf("%s differed", p.name)
+			}
+		})
+	}
+}
+
+// TestViewportOnlyRemovesOutsidePixels checks that honoring the viewport is a pure
+// truncation: every pixel that changes must lie outside the declared rectangle.
+// A pixel changing inside it would mean the geometry moved, not just got clipped.
+func TestViewportOnlyRemovesOutsidePixels(t *testing.T) {
+	for _, p := range viewportImages {
+		t.Run(p.name, func(t *testing.T) {
+			render := func(viewport bool) *image.Paletted {
+				f, err := os.Open("../testfiles/" + p.name + ".rip")
+				if err != nil {
+					t.Fatalf("Failed to open %s: %s", p.name, err)
+				}
+				defer f.Close()
+				img, err := Render(f, WithViewport(viewport))
+				if err != nil {
+					t.Fatalf("Failed to render %s: %s", p.name, err)
+				}
+				return img
+			}
+			off, on := render(false), render(true)
+			rect := viewportRect(p.x0, p.y0, p.x1, p.y1)
+			var changed int
+			for y := range EGAHeight {
+				for x := range EGAWidth {
+					i := y*off.Stride + x
+					if off.Pix[i] == on.Pix[i] {
+						continue
+					}
+					if image.Pt(x, y).In(rect) {
+						t.Fatalf("pixel %d,%d changed inside the viewport %v: %d became %d",
+							x, y, rect, off.Pix[i], on.Pix[i])
+					}
+					changed++
+				}
+			}
+			if changed == 0 {
+				t.Errorf("%s renders identically with and without the viewport", p.name)
+			}
+		})
+	}
+}
+
 func TestRenderLargeImages(t *testing.T) {
 	primitives := []string{
 		"k!ACIDU",

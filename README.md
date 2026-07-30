@@ -53,6 +53,17 @@ img := r.Image()
 `ripscrip.Writer` does the reverse, turning command structs back into RIPscrip
 text.
 
+### Options
+
+`Render` and `NewRenderer` take options:
+
+- `WithViewport(true)` — honor `RIP_VIEWPORT`, which restricts drawing to a
+  sub-rectangle of the screen. Off by default. The graphics window clips: a shape
+  crossing the border is truncated, never moved, so unlike Borland BGI's
+  `setviewport()` it does not shift the coordinate origin. Few files use the
+  command and the reference implementations ignore it, so enabling it changes the
+  output of files that would otherwise render as they always have.
+
 ## Tools
 
 `riptogif` converts a RIP file to an animated GIF that replays the drawing at
@@ -68,6 +79,7 @@ Flags:
 - `-fps` — frames per second (default 30)
 - `-time` — total animation length; overrides `-baud`
 - `-closest` — with `-time`, snap to the nearest real baud rate
+- `-viewport` — honor `RIP_VIEWPORT` (see Options above)
 - `-v` — verbose output
 
 ## Packages

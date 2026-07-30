@@ -59,26 +59,59 @@ func (rc *rasterContext) BGColor() byte {
 	return rc.bgColor
 }
 
+// Clear fills the whole canvas, ignoring the clipping rectangle. RIP_RESET_WINDOWS
+// is defined as not using the viewport; RIP_ERASE_VIEW is, and uses ClearViewport.
 func (rc *rasterContext) Clear(clr byte) {
-	for i := range rc.im.Pix {
-		rc.im.Pix[i] = clr
+	rc.clearRect(rc.bounds(), clr)
+}
+
+// ClearViewport fills the clipping rectangle only.
+func (rc *rasterContext) ClearViewport(clr byte) {
+	rc.clearRect(rc.clipRect(), clr)
+}
+
+// clearRect stores clr over r. It writes the pixel buffer directly rather than
+// going through setPixel, so an erase isn't combined with the current write mode.
+func (rc *rasterContext) clearRect(r image.Rectangle, clr byte) {
+	r = r.Intersect(rc.bounds())
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		row := rc.im.Pix[y*rc.im.Stride+r.Min.X : y*rc.im.Stride+r.Max.X]
+		for i := range row {
+			row[i] = clr
+		}
 	}
 }
 
+// SetViewport sets the clipping rectangle, normalizing it and clamping it to the
+// canvas. An empty rectangle disables drawing entirely, which is how RIPscrip's
+// "viewport disabled" state is represented.
+//
+// The rectangle clips; it does not move the origin. See clipRect.
 func (rc *rasterContext) SetViewport(viewport image.Rectangle) {
-	if viewport.Min.X < 0 {
-		viewport.Min.X = 0
+	v := viewport.Canon().Intersect(rc.bounds())
+	if v.Empty() {
+		if !viewport.Empty() {
+			slog.Warn("ripscrip: viewport is outside the canvas, drawing disabled", "viewport", viewport)
+		}
+		v = image.Rectangle{}
 	}
-	if viewport.Min.Y < 0 {
-		viewport.Min.Y = 0
+	rc.viewport = v
+}
+
+// viewportRect converts the inclusive corners of a RIP_VIEWPORT command to a
+// half-open rectangle. Corners are normalized before the conversion: image.Rect
+// canonicalizes after, which would shift an inverted rectangle by a pixel.
+//
+// The "all parameters zero means disabled" case must be handled by the caller;
+// here it would produce a 1x1 rectangle at the origin.
+func viewportRect(x0, y0, x1, y1 int) image.Rectangle {
+	if x0 > x1 {
+		x0, x1 = x1, x0
 	}
-	if viewport.Max.X > rc.w {
-		viewport.Max.X = rc.w
+	if y0 > y1 {
+		y0, y1 = y1, y0
 	}
-	if viewport.Max.Y > rc.h {
-		viewport.Max.Y = rc.h
-	}
-	rc.viewport = viewport
+	return image.Rect(x0, y0, x1+1, y1+1)
 }
 
 func (rc *rasterContext) Viewport() image.Rectangle {
@@ -147,7 +180,7 @@ func (rc *rasterContext) DrawPieSlice(cx, cy, startAngle, endAngle, radius int) 
 		rc.lineWidth = 1
 	}
 
-	rows := newScanRows()
+	rows := rc.newScanRows()
 	rc.scanEllipse(cx, cy, startAngle, endAngle, rx, ry, rows)
 	scanLine(center, startPoint, rows, true)
 	scanLine(center, endPoint, rows, true)
@@ -156,7 +189,7 @@ func (rc *rasterContext) DrawPieSlice(cx, cy, startAngle, endAngle, radius int) 
 		rc.fillScan(rows)
 	}
 	if rc.linePattern == linePatterns[0] {
-		rows = newScanRows() // scan again to avoid the starting lines
+		rows = rc.newScanRows() // scan again to avoid the starting lines
 		rc.scanEllipse(cx, cy, startAngle, endAngle, rx, ry, rows)
 		rc.drawScan(rows)
 	}
@@ -184,7 +217,7 @@ func (rc *rasterContext) DrawEllipticalArc(x, y, rx, ry, startAngle, endAngle in
 	if startAngle == endAngle {
 		return
 	}
-	rows := newScanRows()
+	rows := rc.newScanRows()
 	if startAngle > endAngle {
 		rc.scanEllipse(x, y, 0, endAngle, rx, ry, rows)
 		rc.scanEllipse(x, y, startAngle, 360, rx, ry, rows)
@@ -195,55 +228,53 @@ func (rc *rasterContext) DrawEllipticalArc(x, y, rx, ry, startAngle, endAngle in
 }
 
 func (rc *rasterContext) DrawFilledEllipse(xc, yc, rx, ry int) {
-	rows := newScanRows()
+	rows := rc.newScanRows()
 	rc.scanEllipse(xc, yc, 0, 360, rx, ry, rows)
 	rc.fillScan(rows)
 	rc.drawScan(rows)
 }
 
 func (rc *rasterContext) DrawImage(x0, y0 int, im *image.Paletted, mode WriteMode) {
-	// TODO: write mode
-	w := minInt(rc.viewport.Dx(), im.Bounds().Dx())
-	h := minInt(rc.viewport.Dy(), im.Bounds().Dy())
-	if x0+w > rc.viewport.Dx() {
-		w = rc.viewport.Dx() - x0
+	// Clip once, in absolute coordinates, then blit row by row. This doesn't go
+	// through setPixel: the pre-clipped rectangle gives the same result and the
+	// per-row loops are what make a blit cheap.
+	src := im.Bounds()
+	dst := image.Rect(x0, y0, x0+src.Dx(), y0+src.Dy()).Intersect(rc.clipRect())
+	if dst.Empty() {
+		return
 	}
-	if y0+h > rc.viewport.Dy() {
-		h = rc.viewport.Dy() - y0
+	// Source pixel that lands on dst.Min.
+	sx := src.Min.X + dst.Min.X - x0
+	sy := src.Min.Y + dst.Min.Y - y0
+
+	if mode != WriteModeNormal && mode != WriteModeAND && mode != WriteModeNOT &&
+		mode != WriteModeOR && mode != WriteModeXOR {
+		slog.Warn("ripscrip: unsupported write mode for image, using normal", "mode", mode)
+		mode = WriteModeNormal
 	}
-	switch mode {
-	case WriteModeNormal:
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] = im.Pix[y*im.Stride+x]
+	for dy := range dst.Dy() {
+		d := rc.im.Pix[(dst.Min.Y+dy)*rc.im.Stride+dst.Min.X:][:dst.Dx()]
+		s := im.Pix[(sy+dy)*im.Stride+sx:][:dst.Dx()]
+		switch mode {
+		case WriteModeAND:
+			for i := range d {
+				d[i] &= s[i]
 			}
-		}
-	case WriteModeAND:
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] &= im.Pix[y*im.Stride+x]
+		case WriteModeNOT:
+			for i := range d {
+				d[i] &= ^s[i]
 			}
-		}
-	case WriteModeNOT:
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] &= ^im.Pix[y*im.Stride+x]
+		case WriteModeOR:
+			for i := range d {
+				d[i] |= s[i]
 			}
-		}
-	case WriteModeOR:
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] |= im.Pix[y*im.Stride+x]
+		case WriteModeXOR:
+			for i := range d {
+				d[i] ^= s[i]
 			}
+		default:
+			copy(d, s)
 		}
-	case WriteModeXOR:
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				rc.im.Pix[(y+y0)*rc.im.Stride+x+x0] ^= im.Pix[y*im.Stride+x]
-			}
-		}
-	default:
-		panic(fmt.Sprintf("Unsupported write mode %v to DrawImage", mode))
 	}
 }
 
@@ -399,7 +430,7 @@ func (rc *rasterContext) DrawFilledPolygon(points []Point) {
 		return
 	}
 
-	rows := newScanRows()
+	rows := rc.newScanRows()
 
 	// No vertex culling here: a polygon can have vertices off canvas and still
 	// be partly visible. setPixel clips per pixel.
@@ -441,12 +472,7 @@ func (rc *rasterContext) fillX(y, startx, count int, offset *int) {
 		*offset -= count
 	}
 
-	if starty < 0 {
-		starty = 0
-	}
-	if endy >= rc.viewport.Max.Y {
-		endy = rc.viewport.Max.Y - 1
-	}
+	starty, endy = rc.clipYSpan(starty, endy)
 
 	inc := 1
 	if count < 0 {
@@ -456,24 +482,24 @@ func (rc *rasterContext) fillX(y, startx, count int, offset *int) {
 		startx, endx = endx, startx
 	}
 
-	if startx >= rc.viewport.Max.X {
-		return
-	}
-	if startx < 0 {
-		startx = 0
-	}
-	if endx >= rc.viewport.Max.X {
-		endx = rc.viewport.Max.X - 1
-	}
+	// The line pattern is anchored to the run, not to the part of it that
+	// happens to be visible: it steps once per pixel of the whole run whether
+	// that pixel is drawn or not. So walk the pattern over the full run and only
+	// the drawing over the clipped span, otherwise a line that enters the clip
+	// from the left picks up the phase of its first visible pixel, and every
+	// later segment sharing this offset inherits the error.
+	drawStart, drawEnd := rc.clipXSpan(startx, endx)
+	pat := *offset + inc*(drawStart-startx)
+	*offset += inc * (endx - startx + 1)
 
-	for x := startx; x <= endx; x++ {
+	for x := drawStart; x <= drawEnd; x++ {
 		// if lineStyleBits[Math.Abs(offset % lineStyleBits.Length)] {
-		if rc.linePattern>>(15-(*offset&15))&1 != 0 {
+		if rc.linePattern>>(15-(pat&15))&1 != 0 {
 			for cy := starty; cy <= endy; cy++ {
 				rc.setPixel(x, cy, rc.fgColor)
 			}
 		}
-		*offset += inc
+		pat += inc
 	}
 	if count < 0 {
 		*offset -= count
@@ -491,34 +517,26 @@ func (rc *rasterContext) fillY(x, starty, count int, offset *int) {
 		*offset += count
 	}
 
-	if startx < 0 {
-		startx = 0
-	}
-	if endx >= rc.w {
-		endx = rc.w - 1
-	}
+	startx, endx = rc.clipXSpan(startx, endx)
 
 	if starty > endy {
 		starty, endy = endy, starty
 	}
 
-	if starty >= rc.h {
-		return
-	}
-	if starty < 0 {
-		starty = 0
-	}
-	if endy >= rc.h {
-		endy = rc.h - 1
-	}
-	for y := starty; y <= endy; y++ {
+	// See fillX: the pattern walks the whole run, the drawing only the visible
+	// part of it.
+	drawStart, drawEnd := rc.clipYSpan(starty, endy)
+	pat := *offset + drawStart - starty
+	*offset += endy - starty + 1
+
+	for y := drawStart; y <= drawEnd; y++ {
 		// if (lineStyleBits[Math.Abs(offset++ % lineStyleBits.Length)]) {
-		if rc.linePattern>>(15-(*offset&15))&1 != 0 {
+		if rc.linePattern>>(15-(pat&15))&1 != 0 {
 			for cx := startx; cx <= endx; cx++ {
 				rc.setPixel(cx, y, rc.fgColor)
 			}
 		}
-		*offset++
+		pat++
 	}
 	if count < 0 {
 		*offset += count
@@ -566,6 +584,12 @@ func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 		y0, y1 = y1, y0
 	}
 
+	// Clip the loop bounds rather than plotting pixels setPixel would discard.
+	// The pattern is unaffected: both indices below are pure functions of the
+	// absolute coordinate, so starting at the clipped edge picks the same bits.
+	x0, x1 = rc.clipXSpan(x0, x1)
+	y0, y1 = rc.clipYSpan(y0, y1)
+
 	if rc.fillPattern == fillPatterns[1] {
 		for y := y0; y <= y1; y++ {
 			for x := x0; x <= x1; x++ {
@@ -573,10 +597,9 @@ func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 			}
 		}
 	} else {
-		ypat := y0 & 7
 		for y := y0; y <= y1; y++ {
 			xpatmask := byte(128 >> (x0 & 7))
-			pat := rc.fillPattern[ypat]
+			pat := rc.fillPattern[y&7]
 			for x := x0; x <= x1; x++ {
 				if (pat & xpatmask) != 0 {
 					rc.setPixel(x, y, rc.fillColor)
@@ -588,11 +611,9 @@ func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 					xpatmask = 128
 				}
 			}
-			ypat = (ypat + 1) & 7
 		}
 	}
 
-	// TODO: clipping for optimization
 	// TODO: optimize for lines
 }
 
@@ -662,10 +683,13 @@ type fillLineInfo struct {
 }
 
 func (rc *rasterContext) Flood(x, y int, border byte) {
+	// Indexed by absolute y. The clip rectangle is contained in the canvas, so
+	// every row a fill can reach is in range.
 	fillLines := make([][]lineInfo, rc.h)
 	var pointStack []fillLineInfo
 
-	if x < 0 || x >= rc.w || y < 0 || y >= rc.h {
+	clip := rc.clipRect()
+	if !rc.inClip(x, y) {
 		return
 	}
 
@@ -680,7 +704,7 @@ func (rc *rasterContext) Flood(x, y int, border byte) {
 				pointStack = pointStack[:len(pointStack)-1]
 
 				cury := fli.y + fli.dir
-				if cury < rc.h && cury >= 0 {
+				if cury >= clip.Min.Y && cury < clip.Max.Y {
 					for cx := fli.x1; cx <= fli.x2; cx++ {
 						if rc.getPixel(cx, cury) == border {
 							// it's a border color, so don't scan any more this direction
@@ -728,9 +752,13 @@ func alreadyDrawn(fillLines [][]lineInfo, x, y int) bool {
 }
 
 func (rc *rasterContext) findLine(x, y int, border byte) (lineInfo, bool) {
+	// The scan stops at the clip border: nothing outside it can be painted, so
+	// the border of the clipping rectangle is the edge of the fillable region.
+	clip := rc.clipRect()
+
 	// find end pixel
-	endx := rc.w - 1
-	for xi := x; xi < rc.w; xi++ {
+	endx := clip.Max.X - 1
+	for xi := x; xi < clip.Max.X; xi++ {
 		if rc.getPixel(xi, y) == border {
 			endx = xi - 1
 			break
@@ -738,8 +766,8 @@ func (rc *rasterContext) findLine(x, y int, border byte) (lineInfo, bool) {
 	}
 
 	// find beginning pixel
-	startx := 0
-	for xi := x - 1; xi >= 0; xi-- {
+	startx := clip.Min.X
+	for xi := x - 1; xi >= clip.Min.X; xi-- {
 		if rc.getPixel(xi, y) == border {
 			startx = xi + 1
 			break
@@ -747,7 +775,7 @@ func (rc *rasterContext) findLine(x, y int, border byte) (lineInfo, bool) {
 	}
 
 	// a weird condition for solid fills and the sides of the screen
-	if (startx == 0 || endx == rc.w-1) && (endx == startx) {
+	if (startx == clip.Min.X || endx == clip.Max.X-1) && (endx == startx) {
 		return lineInfo{}, false
 	}
 
@@ -762,8 +790,12 @@ func (rc *rasterContext) GetImage(x0, y0, x1, y1 int) *image.Paletted {
 		y0, y1 = y1, y0
 	}
 	im := image.NewPaletted(image.Rect(0, 0, x1-x0+1, y1-y0+1), append([]color.Color(nil), rc.im.Palette...))
-	for y := y0; y <= y1; y++ {
-		for x := x0; x <= x1; x++ {
+	// The captured region keeps its requested size so a later blit lines up;
+	// only the reads are bounded. Anything outside stays color 0, which is what
+	// reading past the canvas used to yield.
+	clip := rc.clipRect()
+	for y := maxInt(y0, clip.Min.Y); y <= minInt(y1, clip.Max.Y-1); y++ {
+		for x := maxInt(x0, clip.Min.X); x <= minInt(x1, clip.Max.X-1); x++ {
 			im.Set(x-x0, y-y0, rc.im.At(x, y))
 		}
 	}
@@ -820,7 +852,7 @@ func (rc *rasterContext) SetPixel(x, y int) {
 }
 
 func (rc *rasterContext) setPixel(x, y int, c byte) {
-	if x >= rc.viewport.Min.X && x < rc.viewport.Max.X && y >= rc.viewport.Min.Y && y < rc.viewport.Max.Y {
+	if rc.inClip(x, y) {
 		switch rc.writeMode {
 		case WriteModeAND:
 			rc.im.Pix[y*rc.im.Stride+x] &= c
@@ -841,6 +873,41 @@ func (rc *rasterContext) getPixel(x, y int) byte {
 		return rc.im.Pix[y*rc.im.Stride+x]
 	}
 	return 0
+}
+
+// clipRect returns the rectangle all drawing is clipped to, in absolute canvas
+// coordinates. It is canonical and contained in bounds(), and may be empty, in
+// which case nothing draws.
+//
+// Note this is a clipping rectangle only. Unlike BGI's setviewport(), RIPscrip's
+// graphics window does not move the coordinate origin: a shape crossing the
+// border is truncated, never shifted.
+func (rc *rasterContext) clipRect() image.Rectangle {
+	return rc.viewport
+}
+
+// bounds returns the full canvas rectangle. It is for sizing allocations; use
+// clipRect to decide what may be drawn.
+func (rc *rasterContext) bounds() image.Rectangle {
+	return rc.im.Bounds()
+}
+
+// inClip reports whether the pixel at (x,y) is inside the clipping rectangle.
+func (rc *rasterContext) inClip(x, y int) bool {
+	return image.Pt(x, y).In(rc.clipRect())
+}
+
+// clipXSpan clamps the inclusive span [x0,x1] to the clipping rectangle. The
+// result is empty (lo > hi) when the span lies outside.
+func (rc *rasterContext) clipXSpan(x0, x1 int) (lo, hi int) {
+	clip := rc.clipRect()
+	return maxInt(x0, clip.Min.X), minInt(x1, clip.Max.X-1)
+}
+
+// clipYSpan is clipXSpan for the y axis.
+func (rc *rasterContext) clipYSpan(y0, y1 int) (lo, hi int) {
+	clip := rc.clipRect()
+	return maxInt(y0, clip.Min.Y), minInt(y1, clip.Max.Y-1)
 }
 
 func scanLines(startIndex, endIndex int, rows [][]int, points []Point, full bool) {
@@ -1027,16 +1094,22 @@ func addScanHorizontal(rows [][]int, x, y, count int) {
 	}
 }
 
+// addScanRow records an x crossing for row y. Index i holds the crossings for
+// y == i-1, so a shape may overhang the canvas by one row on each side.
 func addScanRow(rows [][]int, x, y int) {
-	if y < -1 || y > 350 {
+	i := y + 1
+	if i < 0 || i >= len(rows) {
 		return
 	}
-	y++
-	rows[y] = append(rows[y], x)
+	rows[i] = append(rows[i], x)
 }
 
-func newScanRows() [][]int {
-	return make([][]int, 352)
+// newScanRows allocates the per-row buckets used by the scan converters: one row
+// of slack above the canvas and one below, which drawScan then discards. The two
+// slack rows pair with the -2 in fillScan, which would otherwise drop the last
+// canvas row.
+func (rc *rasterContext) newScanRows() [][]int {
+	return make([][]int, rc.h+2)
 }
 
 func angleSize(angle, rx, ry int) Point {

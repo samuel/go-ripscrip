@@ -34,21 +34,44 @@ func clampIndex(what string, v, n int) int {
 	return v
 }
 
+// options holds the renderer settings set by Option values.
+type options struct {
+	viewport bool
+}
+
+// An Option configures a Renderer.
+type Option func(*options)
+
+// WithViewport enables the RIP_VIEWPORT command, which restricts drawing to a
+// sub-rectangle of the screen. It is off by default: few files use it, and the
+// reference implementations this package follows leave it unimplemented, so
+// honoring it changes the output of files that would otherwise render as they
+// always have.
+func WithViewport(enabled bool) Option {
+	return func(o *options) {
+		o.viewport = enabled
+	}
+}
+
 type Renderer struct {
 	// p    *Parser
 	gc GraphicsContext
 	// done bool
 	clipboard *image.Paletted
+	opts      options
 }
 
-func NewRenderer() *Renderer {
+func NewRenderer(opts ...Option) *Renderer {
 	ren := &Renderer{}
+	for _, o := range opts {
+		o(&ren.opts)
+	}
 	ren.reset()
 	return ren
 }
 
-func Render(r io.Reader) (*image.Paletted, error) {
-	return NewRenderer().RenderAll(NewParser(r))
+func Render(r io.Reader, opts ...Option) (*image.Paletted, error) {
+	return NewRenderer(opts...).RenderAll(NewParser(r))
 }
 
 func (r *Renderer) Image() *image.Paletted {
@@ -100,8 +123,16 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		// restore the default 16-color RIP palette (see RIP_SET_PALETTE below).
 		r.reset()
 	case *Viewport:
-		// TODO: validate viewport handling. Though really it's not used much for normal vector graphics use.
-		// r.gc.SetViewport(image.Rect(cmd.X0, cmd.Y0, cmd.X1+1, cmd.Y1+1))
+		if r.opts.viewport {
+			if cmd.X0 == 0 && cmd.Y0 == 0 && cmd.X1 == 0 && cmd.Y1 == 0 {
+				// All zero means the graphics window is disabled. An empty
+				// clipping rectangle drops the drawing commands that would have
+				// gone into it, while leaving state commands working.
+				r.gc.SetViewport(image.Rectangle{})
+			} else {
+				r.gc.SetViewport(viewportRect(cmd.X0, cmd.Y0, cmd.X1, cmd.Y1))
+			}
+		}
 	case *SetPalette:
 		for i, p := range cmd.Palette {
 			r.gc.SetPaletteColor(byte(i), ega64ColorPalette[clampIndex("master palette color", p, len(ega64ColorPalette))])
@@ -162,7 +193,10 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	// Drawing
 
 	case *EraseView:
-		r.gc.Clear(r.gc.BGColor())
+		// Erases the graphics viewport, not the whole screen. With the viewport
+		// disabled the clipping rectangle is empty and this erases nothing,
+		// which is what the spec asks for.
+		r.gc.ClearViewport(r.gc.BGColor())
 	case *Bar:
 		r.gc.DrawFilledRectangle(cmd.X0, cmd.Y0, cmd.X1, cmd.Y1)
 	case *Bezier:
