@@ -450,55 +450,56 @@ var commands = map[commandKey]*commandInfo{
 	{level: 0, cmd: 'l'}: {
 		name:     "RIP_POLYLINE",
 		function: "Draw a Poly-Line (multi-faceted line)",
-		// Uses Draw Color: YES                                                  > v1.54
 		// Uses Back Color: YES                                                  > v2.A1
 		// Uses Line Style: YES                                                  > v2.A2
 		// Uses Fill Style: NO                                                   > v2.A2
-		// Uses Write Mode: YES                                                  > v1.54
 		// Uses Font Style: NO                                                   > v1.54
-		// Uses Viewport: YES                                                  > v1.54
 		// Uses Port: YES                                                  > v2.A3
 		// Uses Base Math: Current setting                                      > v2.A2
-		st: &PolyLine{},
+		usesDrawColor:   true,
+		usesLinePattern: true,
+		usesLineThick:   true,
+		usesWriteMode:   true,
+		usesViewport:    true,
+		st:              &PolyLine{},
 	},
 	{level: 0, cmd: 'm'}: {
-		name:     "RIP_MOVE",
-		function: "Move the current drawing position to (X,Y)",
-		// Uses Draw Color:  NO
-		// Uses Line Pattern:  NO
-		// Uses Line Thick:  NO
-		// Uses Fill Color:  NO
-		// Uses Fill Pattern:  NO
-		// Uses Write Mode:  NO
-		// Uses Font Sizes:  NO
-		// Uses Viewport:  YES
-		st: &Move{},
+		name:         "RIP_MOVE",
+		function:     "Move the current drawing position to (X,Y)",
+		usesViewport: true,
+		st:           &Move{},
 	},
 	{level: 0, cmd: 'o'}: {
-		name:          "RIP_FILLED_OVAL",
-		function:      "Draw filled ellipse using current color/pattern",
-		usesDrawColor: true,
+		name:     "RIP_FILLED_OVAL",
+		function: "Draw filled ellipse using current color/pattern",
 		// usesBackColor: true,
 		// usesLineStyle: true,
 		// usesFillStyle: true,
-		usesWriteMode: true,
-		usesViewport:  true,
 		// usesPort: true,
 		// usesBaseMath: BaseMathCurrentSetting,
-		st: &FilledOval{},
+		usesDrawColor:   true,
+		usesLineThick:   true,
+		usesFillColor:   true,
+		usesFillPattern: true,
+		usesViewport:    true,
+		st:              &FilledOval{},
 	},
 	{level: 0, cmd: 'p'}: {
 		name:     "RIP_FILLED_POLYGON",
 		function: "Draw filled polygon in current color/fill pattern",
-		// Uses Draw Color: YES
 		// Uses Back Color: YES                                                  > v2.A1
 		// Uses Line Style: YES                                                  > v2.A2
 		// Uses Fill Style: YES                                                  > v2.A2
-		// Uses Write Mode: YES
 		// Uses Font Style: NO
-		// Uses Viewport: YES                                                  > v1.54
 		// Uses Port: YES                                                  > v2.A3
-		st: &FilledPolygon{},
+		usesDrawColor:   true,
+		usesLinePattern: true,
+		usesLineThick:   true,
+		usesFillColor:   true,
+		usesFillPattern: true,
+		usesWriteMode:   true,
+		usesViewport:    true,
+		st:              &FilledPolygon{},
 	},
 	{level: 0, cmd: 's'}: {
 		name:            "RIP_FILL_PATTERN",
@@ -518,17 +519,12 @@ var commands = map[commandKey]*commandInfo{
 		st:       &TextWindow{},
 	},
 	{level: 0, cmd: 'A'}: {
-		name:     "RIP_ARC",
-		function: "Draw circular arc in current color/line thickness",
-		// Uses Draw Color:  YES
-		// Uses Line Pattern:  NO
-		// Uses Line Thick:  YES
-		// Uses Fill Color:  NO
-		// Uses Fill Pattern:  NO
-		// Uses Write Mode:  NO
-		// Uses Font Sizes:  NO
-		// Uses Viewport:  YES
-		st: &Arc{},
+		name:          "RIP_ARC",
+		function:      "Draw circular arc in current color/line thickness",
+		usesDrawColor: true,
+		usesLineThick: true,
+		usesViewport:  true,
+		st:            &Arc{},
 	},
 	{level: 0, cmd: 'B'}: {
 		name:            "RIP_BAR",
@@ -560,17 +556,14 @@ var commands = map[commandKey]*commandInfo{
 		st:              &Fill{},
 	},
 	{level: 0, cmd: 'I'}: {
-		name:     "RIP_PIE_SLICE",
-		function: "Draws a circular pie slice",
-		// Uses Draw Color:  YES
-		// Uses Line Pattern:  NO
-		// Uses Line Thick:  YES
-		// Uses Fill Color:  YES
-		// Uses Fill Pattern:  YES
-		// Uses Write Mode:  NO
-		// Uses Font Sizes:  NO
-		// Uses Viewport:  YES
-		st: &PieSlice{},
+		name:            "RIP_PIE_SLICE",
+		function:        "Draws a circular pie slice",
+		usesDrawColor:   true,
+		usesLineThick:   true,
+		usesFillColor:   true,
+		usesFillPattern: true,
+		usesViewport:    true,
+		st:              &PieSlice{},
 	},
 	{level: 0, cmd: 'L'}: {
 		name:            "RIP_LINE",
@@ -583,18 +576,17 @@ var commands = map[commandKey]*commandInfo{
 		st:              &Line{},
 	},
 	{level: 0, cmd: 'O'}: {
-		name:          "RIP_OVAL",
-		function:      "Draw elliptical arc in current color/line style",
-		usesDrawColor: true,
+		name:     "RIP_OVAL",
+		function: "Draw elliptical arc in current color/line style",
 		// usesBackColor: true,
 		// usesLineStyle: false,
 		// usesFillStyle: false,
-		usesLineThick: true,
-		usesWriteMode: true,
-		usesViewport:  true,
 		// usesPort: true,
 		// usesBaseMath: BaseMathCurrentSetting,
-		st: &Oval{},
+		usesDrawColor: true,
+		usesLineThick: true,
+		usesViewport:  true,
+		st:            &Oval{},
 	},
 	{level: 0, cmd: 'P'}: {
 		name:            "RIP_POLYGON",
@@ -623,47 +615,40 @@ var commands = map[commandKey]*commandInfo{
 		st:              &Rectangle{},
 	},
 	{level: 0, cmd: 'S'}: {
-		name:            "RIP_FILL_STYLE",
-		function:        "Set current fill style (predefined) & fill color",
-		usesFillColor:   true,
-		usesFillPattern: true,
-		// Uses Draw Color: NO
+		name:     "RIP_FILL_STYLE",
+		function: "Set current fill style (predefined) & fill color",
 		// Uses Back Color: NO                                                   > v2.A1
 		// Uses Line Style: NO                                                   > v2.A2
 		// Uses Fill Style: YES                                                  > v2.A2
-		// Uses Write Mode: NO
 		// Uses Font Style: NO
-		// Uses Viewport: NO                                                   > v1.54
 		// Uses Port: NO                                                   > v2.A3
 		// Uses Base Math: Current setting                                      > v2.A2
-		st: &FillStyle{},
+		usesFillColor:   true,
+		usesFillPattern: true,
+		st:              &FillStyle{},
 	},
 	{level: 0, cmd: 'T'}: {
-		name:     "RIP_TEXT",
-		function: "Draw text in current font/color at current spot",
-		// Uses Draw Color:  YES
-		// Uses Line Pattern:  NO
-		// Uses Line Thick:  NO
-		// Uses Fill Color:  NO
-		// Uses Fill Pattern:  NO
-		// Uses Write Mode:  YES
-		// Uses Font Sizes:  YES
-		// Uses Viewport:  YES
-		st: &Text{},
+		name:          "RIP_TEXT",
+		function:      "Draw text in current font/color at current spot",
+		usesDrawColor: true,
+		usesWriteMode: true,
+		usesFontSizes: true,
+		usesViewport:  true,
+		st:            &Text{},
 	},
 	{level: 0, cmd: 'V'}: {
 		name:     "RIP_OVAL_ARC",
 		function: "Draw an elliptical arc",
-		// Uses Draw Color: YES
 		// Uses Back Color: YES                                                  > v2.A1
 		// Uses Line Style: YES                                                  > v2.A2
 		// Uses Fill Style: NO                                                   > v2.A2
-		// Uses Write Mode: YES                                                  > v2.A1
 		// Uses Font Style: NO
-		// Uses Viewport: YES                                                  > v1.54
 		// Uses Port: YES                                                  > v2.A3
 		// Uses Base Math: Current setting                                      > v2.A2
-		st: &OvalArc{},
+		usesDrawColor: true,
+		usesLineThick: true,
+		usesViewport:  true,
+		st:            &OvalArc{},
 	},
 	{level: 0, cmd: 'W'}: {
 		name:          "RIP_WRITE_MODE",
@@ -702,9 +687,13 @@ var commands = map[commandKey]*commandInfo{
 		st:              &LineStyle{},
 	},
 	{level: 0, cmd: '@'}: {
-		name:     "RIP_TEXT_XY",
-		function: "Draw text in current font/color at specific spot",
-		st:       &TextXY{},
+		name:          "RIP_TEXT_XY",
+		function:      "Draw text in current font/color at specific spot",
+		usesDrawColor: true,
+		usesWriteMode: true,
+		usesFontSizes: true,
+		usesViewport:  true,
+		st:            &TextXY{},
 	},
 	{level: 0, cmd: '#'}: {
 		name:     "RIP_NO_MORE",
@@ -720,17 +709,13 @@ var commands = map[commandKey]*commandInfo{
 		st:       &Query{},
 	},
 	{level: 1, cmd: 't'}: {
-		name:     "RIP_REGION_TEXT",
-		function: "Display a line of text in rectangular text region",
-		// Uses Draw Color:  YES
-		// Uses Line Pattern:  NO
-		// Uses Line Thick:  NO
-		// Uses Fill Color:  NO
-		// Uses Fill Pattern:  NO
-		// Uses Write Mode:  YES
-		// Uses Font Sizes:  YES
-		// Uses Viewport:  YES                                               > v1.54
-		st: &RegionText{},
+		name:          "RIP_REGION_TEXT",
+		function:      "Display a line of text in rectangular text region",
+		usesDrawColor: true,
+		usesWriteMode: true,
+		usesFontSizes: true,
+		usesViewport:  true,
+		st:            &RegionText{},
 	},
 	{level: 1, cmd: 'B'}: {
 		name:     "RIP_BUTTON_STYLE",
@@ -744,9 +729,10 @@ var commands = map[commandKey]*commandInfo{
 		st:           &GetImage{},
 	},
 	{level: 1, cmd: 'E'}: {
-		name:     "RIP_END_TEXT",
-		function: "End a rectangular text region",
-		st:       &EndText{},
+		name:         "RIP_END_TEXT",
+		function:     "End a rectangular text region",
+		usesViewport: true,
+		st:           &EndText{},
 	},
 	{level: 1, cmd: 'K'}: {
 		name:     "RIP_KILL_MOUSE_FIELDS",
@@ -754,9 +740,10 @@ var commands = map[commandKey]*commandInfo{
 		st:       &KillMouseFields{},
 	},
 	{level: 1, cmd: 'M'}: {
-		name:     "RIP_MOUSE",
-		function: "Defines a rectangular hot mouse region",
-		st:       &Mouse{},
+		name:         "RIP_MOUSE",
+		function:     "Defines a rectangular hot mouse region",
+		usesViewport: true,
+		st:           &Mouse{},
 	},
 	{level: 1, cmd: 'P'}: {
 		name:         "RIP_PUT_IMAGE",
@@ -765,9 +752,10 @@ var commands = map[commandKey]*commandInfo{
 		st:           &PutImage{},
 	},
 	{level: 1, cmd: 'T'}: {
-		name:     "RIP_BEGIN_TEXT",
-		function: "Define a rectangular text region",
-		st:       &BeginText{},
+		name:         "RIP_BEGIN_TEXT",
+		function:     "Define a rectangular text region",
+		usesViewport: true,
+		st:           &BeginText{},
 	},
 	{level: 1, cmd: 'U'}: {
 		name:          "RIP_BUTTON",

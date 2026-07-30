@@ -37,15 +37,22 @@ func newRasterContext(width, height int, aspect float64, palette color.Palette) 
 	}
 	im := image.NewPaletted(image.Rect(0, 0, width, height), palette)
 	return &rasterContext{
-		im:            im,
-		w:             width,
-		h:             height,
-		viewport:      image.Rect(0, 0, width, height),
-		fgColor:       15,
-		bgColor:       0,
-		fillColor:     15,
-		lineWidth:     1,
-		linePattern:   linePatterns[0],
+		im:          im,
+		w:           width,
+		h:           height,
+		viewport:    image.Rect(0, 0, width, height),
+		fgColor:     15,
+		bgColor:     0,
+		fillColor:   15,
+		lineWidth:   1,
+		linePattern: linePatterns[0],
+		// fillPatterns[0] fills with the background colour, so a fill before any
+		// RIP_FILL_STYLE draws nothing visible. That is deliberate, and not what
+		// BGI does — PabloDraw's canvas defaults to solid. It is what the renderer
+		// that produced the golden images does: switching this to solid changes
+		// testfiles/basic_pie.png, which draws a pie slice before setting a fill
+		// style, and makes it stop matching. Three corpus files depend on it
+		// (basic_pie, hello2, ukiyoe).
 		fillPattern:   fillPatterns[0],
 		aspect:        aspect,
 		font:          defaultFont,

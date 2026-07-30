@@ -34,6 +34,9 @@ type Parser struct {
 // which a long run of continued lines can exceed.
 const maxLineSize = 1 << 20
 
+// textVariableRE matches the name in a $NAME$ text variable.
+var textVariableRE = regexp.MustCompile(`^[A-Z]+$`)
+
 func NewParser(r io.Reader) *Parser {
 	scn := bufio.NewScanner(r)
 	scn.Buffer(nil, maxLineSize)
@@ -46,8 +49,11 @@ func (p *Parser) Next() bool {
 	if p.line != "" {
 		return true
 	}
+	if !p.scn.Scan() {
+		return false
+	}
 	p.row++
-	return p.scn.Scan()
+	return true
 }
 
 func (p *Parser) Err() error {
@@ -157,7 +163,7 @@ func decodeCommand(line string) (Command, int, error) {
 		ix2 := strings.IndexByte(line[ix+1:], '$')
 		if ix2 > 0 {
 			textVar := line[ix+1 : ix+1+ix2]
-			if regexp.MustCompile(`^[A-Z]+$`).MatchString(textVar) {
+			if textVariableRE.MatchString(textVar) {
 				return &TextVariable{Name: textVar}, 3 + len(textVar), nil
 			}
 		}
