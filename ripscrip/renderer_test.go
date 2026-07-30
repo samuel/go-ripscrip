@@ -8,6 +8,8 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -16,6 +18,20 @@ import (
 var saveOutput = flag.Bool("save", false, "save rendered output images to the testout directory")
 
 const testOutDir = "testout"
+
+// fixturePath joins dir and name, failing the test if the directory doesn't hold
+// a file with exactly that name.
+func fixturePath(t *testing.T, dir, name string) string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("Failed to read %s: %s", dir, err)
+	}
+	if !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name }) {
+		t.Fatalf("Fixture %s not found in %s, check the exact name and case", name, dir)
+	}
+	return filepath.Join(dir, name)
+}
 
 func TestRenderPrimitives(t *testing.T) {
 	primitives := []string{
@@ -31,7 +47,7 @@ func TestRenderPrimitives(t *testing.T) {
 	}
 	for _, p := range primitives {
 		t.Run(p, func(t *testing.T) {
-			f, err := os.Open("../testfiles/" + p + ".rip")
+			f, err := os.Open(fixturePath(t, "../testfiles", p+".rip"))
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", p, err)
 			}
@@ -41,7 +57,7 @@ func TestRenderPrimitives(t *testing.T) {
 				t.Fatalf("Failed to render %s: %s", p, err)
 			}
 
-			diffImg, expImg, err := compareImageToFile(img, "../testfiles/"+p+".png")
+			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testfiles", p+".png"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +89,7 @@ func TestRenderImages(t *testing.T) {
 	}
 	for _, p := range primitives {
 		t.Run(p, func(t *testing.T) {
-			f, err := os.Open("../testfiles/" + p + ".rip")
+			f, err := os.Open(fixturePath(t, "../testfiles", p+".rip"))
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", p, err)
 			}
@@ -83,7 +99,7 @@ func TestRenderImages(t *testing.T) {
 				t.Fatalf("Failed to render %s: %s", p, err)
 			}
 
-			diffImg, expImg, err := compareImageToFile(img, "../testfiles/"+p+".png")
+			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testfiles", p+".png"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,7 +130,7 @@ var viewportImages = []struct {
 func TestRenderViewportImages(t *testing.T) {
 	for _, p := range viewportImages {
 		t.Run(p.name, func(t *testing.T) {
-			f, err := os.Open("../testfiles/" + p.name + ".rip")
+			f, err := os.Open(fixturePath(t, "../testfiles", p.name+".rip"))
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", p.name, err)
 			}
@@ -124,7 +140,7 @@ func TestRenderViewportImages(t *testing.T) {
 				t.Fatalf("Failed to render %s: %s", p.name, err)
 			}
 
-			diffImg, expImg, err := compareImageToFile(img, "../testfiles/viewport/"+p.name+".png")
+			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testfiles/viewport", p.name+".png"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +161,7 @@ func TestViewportOnlyRemovesOutsidePixels(t *testing.T) {
 	for _, p := range viewportImages {
 		t.Run(p.name, func(t *testing.T) {
 			render := func(viewport bool) *image.Paletted {
-				f, err := os.Open("../testfiles/" + p.name + ".rip")
+				f, err := os.Open(fixturePath(t, "../testfiles", p.name+".rip"))
 				if err != nil {
 					t.Fatalf("Failed to open %s: %s", p.name, err)
 				}
@@ -181,23 +197,24 @@ func TestViewportOnlyRemovesOutsidePixels(t *testing.T) {
 
 func TestRenderLargeImages(t *testing.T) {
 	primitives := []string{
-		"k!ACIDU",
-		"KRL-SLS1",
-		"SI-XFLE",
+		"k!acidu.rip",
+		"krl-sls1.rip",
+		"si-xfle.rip",
 	}
-	for _, p := range primitives {
+	for _, file := range primitives {
+		p := strings.TrimSuffix(file, ".rip")
 		t.Run(p, func(t *testing.T) {
-			f, err := os.Open("../largetests/" + p + ".rip")
+			f, err := os.Open(fixturePath(t, "../largetests", file))
 			if err != nil {
-				t.Fatalf("Failed to open %s: %s", p, err)
+				t.Fatalf("Failed to open %s: %s", file, err)
 			}
 			img, err := Render(f)
 			f.Close()
 			if err != nil {
-				t.Fatalf("Failed to render %s: %s", p, err)
+				t.Fatalf("Failed to render %s: %s", file, err)
 			}
 
-			diffImg, expImg, err := compareImageToFile(img, "../largetests/"+p+".png")
+			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../largetests", p+".png"))
 			if err != nil {
 				t.Fatal(err)
 			}

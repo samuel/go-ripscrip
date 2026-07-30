@@ -4,11 +4,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/gif"  // register GIF image decoder
-	_ "image/jpeg" // register JPEG image decoder
-	_ "image/png"  // register PNG image decoder
-
-	_ "golang.org/x/image/bmp" // register BMP image decoder
 )
 
 const (
