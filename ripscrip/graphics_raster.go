@@ -794,23 +794,21 @@ func (rc *rasterContext) SetLinePattern(p uint16) {
 	rc.linePattern = p
 }
 
+// SetLineWidth sets the line thickness. The spec only defines 1 (normal) and 3
+// (thick); anything below 1 would draw nothing at all, so it's treated as 1 the
+// way BGI does.
 func (rc *rasterContext) SetLineWidth(w int) {
+	if w < 1 {
+		slog.Warn("ripscrip: line width below 1, using 1", "width", w)
+		w = 1
+	}
 	rc.lineWidth = w
 }
 
 func (rc *rasterContext) SetTextStyle(font int, direction TextDirection, size int) {
-	if size < 1 {
-		size = 1
-	} else if size > 10 {
-		size = 10
-	}
-	if font < 0 || font >= len(fonts) {
-		slog.Error("ripscrip: unsupported font", "font", font)
-		font = max(0, min(len(fonts)-1, font))
-	}
-	rc.font = font
+	rc.font = clampIndex("font", font, len(fonts))
 	rc.textDirection = direction
-	rc.charSize = size
+	rc.charSize = max(1, min(10, size))
 }
 
 func (rc *rasterContext) SetWriteMode(mode WriteMode) {

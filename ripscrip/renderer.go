@@ -6,12 +6,33 @@ import (
 	"image"
 	"image/color"
 	"io"
-	"log"
+	"log/slog"
 	"math/bits"
 )
 
 // ErrNoMore is returned when executing a "No More" command.
 var ErrNoMore = errors.New("ripscrip: no more")
+
+// paletteSize is the number of colors in the drawing palette.
+const paletteSize = len(defaultPalette)
+
+// clampIndex limits v to [0, n) for use as an index into drawing state.
+//
+// Out-of-range drawing state is logged and clamped rather than returned as an
+// error: a bad color index says nothing about whether the rest of the file can
+// be drawn, so it shouldn't abandon the scene. Errors are reserved for input
+// that can't be parsed at all.
+func clampIndex(what string, v, n int) int {
+	switch {
+	case v < 0:
+		slog.Warn("ripscrip: value out of range, clamping", "what", what, "value", v, "min", 0)
+		return 0
+	case v >= n:
+		slog.Warn("ripscrip: value out of range, clamping", "what", what, "value", v, "max", n-1)
+		return n - 1
+	}
+	return v
+}
 
 type Renderer struct {
 	// p    *Parser
@@ -37,6 +58,10 @@ func (r *Renderer) Image() *image.Paletted {
 func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
 	for {
 		if !p.Next() {
+			// Next() reports false for a read failure as well as for EOF.
+			if err := p.Err(); err != nil {
+				return nil, err
+			}
 			return r.gc.Image(), nil
 		}
 		cmd, err := p.Command()
@@ -79,47 +104,37 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		// r.gc.SetViewport(image.Rect(cmd.X0, cmd.Y0, cmd.X1+1, cmd.Y1+1))
 	case *SetPalette:
 		for i, p := range cmd.Palette {
-			if p < 0 || p >= len(ega64ColorPalette) {
-				return fmt.Errorf("palette entry %d color %d out of range of EGA palette %d", i, p, len(ega64ColorPalette))
-			}
-			r.gc.SetPaletteColor(byte(i), ega64ColorPalette[p])
+			r.gc.SetPaletteColor(byte(i), ega64ColorPalette[clampIndex("master palette color", p, len(ega64ColorPalette))])
 		}
 	case *OnePalette:
-		if cmd.Color < 0 || cmd.Color >= 16 {
-			return fmt.Errorf("color %d out of range of palette %d", cmd.Color, 16)
-		}
-		if cmd.Value < 0 || cmd.Value >= len(ega64ColorPalette) {
-			return fmt.Errorf("palette color %d out of range of EGA palette %d", cmd.Value, len(ega64ColorPalette))
-		}
-		r.gc.SetPaletteColor(byte(cmd.Color), ega64ColorPalette[cmd.Value])
+		col := clampIndex("palette index", cmd.Color, paletteSize)
+		val := clampIndex("master palette color", cmd.Value, len(ega64ColorPalette))
+		r.gc.SetPaletteColor(byte(col), ega64ColorPalette[val])
 	case *SetWriteMode:
 		r.gc.SetWriteMode(cmd.Mode)
 	case *Color:
-		if cmd.Color >= 16 {
-			return fmt.Errorf("color %d out of range of palette %d", cmd.Color, 16)
-		}
-		r.gc.SetFGColor(byte(cmd.Color))
+		r.gc.SetFGColor(byte(clampIndex("drawing color", cmd.Color, paletteSize)))
 	case *FillStyle:
-		if cmd.Pattern < len(fillPatterns) {
+		if cmd.Pattern >= 0 && cmd.Pattern < len(fillPatterns) {
 			r.gc.SetFillPattern(fillPatterns[cmd.Pattern])
 		} else {
-			log.Printf("Unsupported fill pattern %d", cmd.Pattern)
+			slog.Warn("ripscrip: unsupported fill pattern, using solid", "pattern", cmd.Pattern)
 			r.gc.SetFillPattern(fillPatterns[1])
 		}
-		r.gc.SetFillColor(byte(cmd.Color))
+		r.gc.SetFillColor(byte(clampIndex("fill color", cmd.Color, paletteSize)))
 	case *FillPattern:
 		r.gc.SetFillPattern(cmd.Pattern)
-		r.gc.SetFillColor(byte(cmd.Color))
+		r.gc.SetFillColor(byte(clampIndex("fill color", cmd.Color, paletteSize)))
 	case *LineStyle:
 		// TODO: cmd.OffDraw -- though it's not supported by PabloDraw so maybe should be optional
 		switch {
-		case cmd.Style < 4:
+		case cmd.Style >= 0 && cmd.Style < len(linePatterns):
 			r.gc.SetLinePattern(linePatterns[cmd.Style])
-		case cmd.Style == 4:
+		case cmd.Style == len(linePatterns):
 			// TODO: PabloDraw reverses the bits and swap the bytes so we do here as well. Make this configurable since this seems to be against spec.
 			r.gc.SetLinePattern(bits.ReverseBytes16(bits.Reverse16(uint16(cmd.UserPat))))
 		default:
-			log.Printf("Unsupported line style %d", cmd.Style)
+			slog.Warn("ripscrip: unsupported line style, using solid", "style", cmd.Style)
 			r.gc.SetLinePattern(linePatterns[0])
 		}
 		r.gc.SetLineWidth(cmd.Thick)
@@ -196,7 +211,7 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		r.clipboard = r.gc.GetImage(cmd.X0, cmd.Y0, cmd.X1, cmd.Y1)
 	case *PutImage:
 		if r.clipboard == nil {
-			log.Printf("PutImage with empty clipboard")
+			slog.Warn("ripscrip: PutImage with empty clipboard")
 		} else {
 			r.gc.DrawImage(cmd.X, cmd.Y, r.clipboard, cmd.Mode)
 		}

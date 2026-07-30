@@ -20,15 +20,25 @@ func (e SyntaxError) Error() string {
 	return fmt.Sprintf("ripscrip: syntax error at row %d: %s", e.Row, e.Err)
 }
 
+func (e SyntaxError) Unwrap() error {
+	return e.Err
+}
+
 type Parser struct {
 	scn  *bufio.Scanner
 	line string
 	row  int
 }
 
+// maxLineSize bounds a single logical line. bufio.Scanner defaults to 64 KiB,
+// which a long run of continued lines can exceed.
+const maxLineSize = 1 << 20
+
 func NewParser(r io.Reader) *Parser {
+	scn := bufio.NewScanner(r)
+	scn.Buffer(nil, maxLineSize)
 	return &Parser{
-		scn: bufio.NewScanner(r),
+		scn: scn,
 	}
 }
 
@@ -88,6 +98,10 @@ func (p *Parser) Command() (Command, error) {
 
 	cmd, n, err := decodeCommand(p.line)
 	if err != nil {
+		// Drop the rest of the line. Without this a caller that logs the error
+		// and carries on would be handed the same bytes forever, since Next()
+		// reports true for as long as anything is left in p.line.
+		p.line = ""
 		return nil, SyntaxError{Row: p.row, Err: err}
 	}
 	p.line = p.line[n:]

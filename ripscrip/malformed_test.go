@@ -12,8 +12,9 @@ func TestRenderMalformed(t *testing.T) {
 	tests := []struct {
 		name  string
 		input string
-		// wantErr is false for input that is malformed but still renderable,
-		// e.g. an unusable font that falls back to a valid one.
+		// wantErr is false for input that is malformed but still renderable.
+		// Out-of-range drawing state is logged and clamped rather than aborting
+		// the scene; only input that can't be parsed is an error.
 		wantErr bool
 	}{
 		{name: "empty command", input: "!|", wantErr: true},
@@ -21,8 +22,9 @@ func TestRenderMalformed(t *testing.T) {
 		{name: "truncated circle", input: "!|C0", wantErr: true},
 		{name: "truncated polygon count", input: "!|P0", wantErr: true},
 		{name: "truncated polygon point", input: "!|P02000", wantErr: true},
-		{name: "palette out of range", input: "!|Q" + strings.Repeat("ZZ", 16), wantErr: true},
-		{name: "one palette out of range", input: "!|aZZZZ", wantErr: true},
+		{name: "palette out of range", input: "!|Q" + strings.Repeat("ZZ", 16)},
+		{name: "one palette out of range", input: "!|aZZZZ"},
+		{name: "color out of range", input: "!|cZZ"},
 		{name: "unknown font", input: "!|YZZ0004000"},
 		{name: "bezier with zero segments", input: "!|Z0000BBBBCCCC444400"},
 	}
