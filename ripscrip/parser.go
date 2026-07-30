@@ -71,8 +71,11 @@ func (p *Parser) Command() (Command, error) {
 		// This would text output at (22,33) [meganum] the message:          > v1.54
 		// 																  > v1.54
 		//    this is a text line with a literal \used in the message        > v1.54
-		// TODO: handle escaped backslashes
-		for strings.HasSuffix(line, `\`) {
+		// Only an unescaped trailing backslash continues the line. A run of
+		// trailing backslashes pairs up into literal ones, so the line continues
+		// only when the run has odd length. The leftover escaped pairs are
+		// unescaped later, when the text field itself is decoded.
+		for trailingBackslashes(line)%2 == 1 {
 			line = line[:len(line)-1]
 			p.row++
 			if !p.scn.Scan() {
@@ -89,6 +92,15 @@ func (p *Parser) Command() (Command, error) {
 	}
 	p.line = p.line[n:]
 	return cmd, nil
+}
+
+// trailingBackslashes returns the length of the run of backslashes at the end of s.
+func trailingBackslashes(s string) int {
+	n := 0
+	for n < len(s) && s[len(s)-1-n] == '\\' {
+		n++
+	}
+	return n
 }
 
 func decodeCommand(line string) (Command, int, error) {
@@ -195,23 +207,26 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 	origLine := line
 	switch field.Kind() {
 	case reflect.String:
+		// Scan to the unescaped '|' that ends the field, unescaping as we go so
+		// an escaped separator is neither a terminator nor left in the result.
+		var sb strings.Builder
 		ix := 0
-		for {
-			i := strings.IndexByte(line[ix:], '|')
-			if i < 0 {
-				ix = len(line)
+		for ix < len(line) {
+			c := line[ix]
+			if c == '|' {
 				break
 			}
-			ix += i
-			if i == 0 || line[i-1] != '\\' {
-				break
+			if c == '\\' && ix+1 < len(line) {
+				if n := line[ix+1]; n == '!' || n == '|' || n == '\\' {
+					sb.WriteByte(n)
+					ix += 2
+					continue
+				}
 			}
+			sb.WriteByte(c)
 			ix++
 		}
-		s := line[:ix]
-		// TODO: this is likely not correct
-		s = strings.ReplaceAll(s, `\!`, "!")
-		field.SetString(s)
+		field.SetString(sb.String())
 		line = line[ix:]
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if size <= 0 {

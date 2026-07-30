@@ -162,8 +162,9 @@ func (f *Font) Height() int {
 
 func (f *Font) TextSize(s string, size int, vertical bool) (width, height int) {
 	w := 0
-	for _, r := range s {
-		ch := f.Characters[byte(r)]
+	// Iterate bytes, not runes: callers pass raw code page text, not UTF-8.
+	for i := range len(s) {
+		ch := f.Characters[s[i]]
 		if ch != nil {
 			w += ch.Width
 		}

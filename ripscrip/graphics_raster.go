@@ -170,6 +170,12 @@ func (rc *rasterContext) DrawCircle(xc, yc, r int) {
 	rc.DrawEllipse(xc, yc, r, int(float64(r)*rc.aspect))
 }
 
+// DrawArc draws a section of the circle DrawCircle would draw, so it applies
+// the same aspect ratio correction to the y radius.
+func (rc *rasterContext) DrawArc(xc, yc, r, startAngle, endAngle int) {
+	rc.DrawEllipticalArc(xc, yc, r, int(float64(r)*rc.aspect), startAngle, endAngle)
+}
+
 func (rc *rasterContext) DrawEllipse(xc, yc, rx, ry int) {
 	rc.DrawEllipticalArc(xc, yc, rx, ry, 0, 360)
 }
@@ -395,12 +401,9 @@ func (rc *rasterContext) DrawFilledPolygon(points []Point) {
 
 	rows := newScanRows()
 
-	if !points[0].In(rc.viewport) {
-		return
-	}
+	// No vertex culling here: a polygon can have vertices off canvas and still
+	// be partly visible. setPixel clips per pixel.
 	for i := 1; i < len(points); i++ {
-		/*if (!viewPort.Contains (points [i]))
-		return;*/
 		scanLines(i-1, i, rows, points, false)
 	}
 	scanLines(len(points)-1, 0, rows, points, false)
@@ -546,14 +549,13 @@ func (rc *rasterContext) DrawRectangle(x0, y0, x1, y1 int) {
 	}
 	// TODO: clipping for optimization
 	// TODO: optimize for lines
-	for y := y0; y <= y1; y++ {
-		rc.SetPixel(x0, y)
-		rc.SetPixel(x1, y)
-	}
-	for x := x0; x <= x1; x++ {
-		rc.SetPixel(x, y0)
-		rc.SetPixel(x, y1)
-	}
+	// Drawn as four lines so the line pattern and thickness apply, which the
+	// spec marks RIP_RECTANGLE as using.
+	// TODO: corners of lines shouldn't overlap as that will affect drawing modes like XOR
+	rc.DrawLine(x0, y0, x1, y0)
+	rc.DrawLine(x1, y0, x1, y1)
+	rc.DrawLine(x1, y1, x0, y1)
+	rc.DrawLine(x0, y1, x0, y0)
 }
 
 func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
@@ -624,8 +626,10 @@ func (rc *rasterContext) DrawTextXY(x, y int, s string) {
 	if rc.textDirection == TextDirectionVertical {
 		y += textHeight
 	}
-	for _, c := range s {
-		width := font.DrawCharacter(rc, byte(c), x, y, rc.charSize, rc.textDirection == TextDirectionVertical)
+	// Iterate bytes, not runes: RIP files hold raw CP437/CP737 text, so decoding
+	// as UTF-8 would turn every byte >= 0x80 into utf8.RuneError.
+	for i := range len(s) {
+		width := font.DrawCharacter(rc, s[i], x, y, rc.charSize, rc.textDirection == TextDirectionVertical)
 		if rc.textDirection == TextDirectionHorizontal {
 			x += width
 		} else {

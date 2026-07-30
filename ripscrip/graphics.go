@@ -41,6 +41,7 @@ func (e FontNotFoundError) Error() string {
 type GraphicsContext interface {
 	BGColor() byte
 	Clear(color byte)
+	DrawArc(x, y, r, angle1, angle2 int)
 	DrawBezier(points []Point, cnt int)
 	DrawCircle(x, y, r int)
 	DrawEllipse(xCenter, yCenter, xRadius, yRadius int)

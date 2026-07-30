@@ -170,25 +170,15 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	case *Line:
 		r.gc.DrawLine(cmd.X0, cmd.Y0, cmd.X1, cmd.Y1)
 	case *Arc:
-		r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.Radius, cmd.Radius /* TODO *aspect */, cmd.StartAngle, cmd.EndAngle)
+		// An arc is a section of a circle, so the y radius gets the same aspect
+		// ratio correction DrawCircle applies.
+		r.gc.DrawArc(cmd.XCenter, cmd.YCenter, cmd.Radius, cmd.StartAngle, cmd.EndAngle)
 	case *Oval:
-		switch {
-		case cmd.StartAngle == cmd.EndAngle:
-			// Draw nothing
-		case cmd.XRadius == cmd.YRadius%360:
-			r.gc.DrawEllipse(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius)
-		default:
-			r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
-		}
+		// DrawEllipticalArc covers both the full 0-360 ellipse and the
+		// start == end "draw nothing" case.
+		r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
 	case *OvalArc:
-		switch {
-		case cmd.StartAngle == cmd.EndAngle:
-			// Draw nothing
-		case cmd.XRadius == cmd.YRadius%360:
-			r.gc.DrawEllipse(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius)
-		default:
-			r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
-		}
+		r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
 	case *PieSlice:
 		r.gc.DrawPieSlice(cmd.X, cmd.Y, cmd.StartAngle, cmd.EndAngle, cmd.Radius)
 	case *Pixel:
