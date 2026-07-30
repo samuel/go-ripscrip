@@ -155,14 +155,6 @@ func (f bgiFont) DrawCharacter(drawer fontDrawer, character byte, x, y, size int
 	return f.Font.DrawCharacter(drawer, character, x, y, size, vertical)
 }
 
-// func loadBitmapFontFile(filename string, w, h int) (*bitmapFont, error) {
-// 	b, err := os.ReadFile(filename)
-// 	if err != nil {
-// 		return nil, err
-// 	}
-// 	return &bitmapFont{px: b, w: w, h: h}, err
-// }
-
 func loadBitmapFontReader(r io.Reader, w, h int) (*bitmapFont, error) {
 	b, err := io.ReadAll(r)
 	if err != nil {

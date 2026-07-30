@@ -819,20 +819,26 @@ func infoForStruct(structType reflect.Type) *structInfo {
 		if field.PkgPath != "" && !field.Anonymous {
 			continue
 		}
-		tag := field.Tag
-		tagValue := tag.Get(tagName)
-		tagOptions := strings.Split(tagValue, ",")
-		if len(tagOptions) != 0 {
-			size, err := strconv.Atoi(tagOptions[0])
-			if err != nil {
-				panic(fmt.Sprintf("invalid size in ripscrip tag %q", tagOptions[0]))
-			}
-			sm.fields = append(sm.fields, structFieldInfo{
-				name:  field.Name,
-				index: i,
-				size:  size,
-			})
+		tagValue := field.Tag.Get(tagName)
+		if tagValue == "" {
+			// No tag, so the field isn't part of the wire format. Commands like
+			// RawText and TextVariable are handled specially by the parser and
+			// writer rather than field by field.
+			//
+			// strings.Split("", ",") returns [""], not an empty slice, so a
+			// length check here would never fire.
+			continue
 		}
+		tagOptions := strings.Split(tagValue, ",")
+		size, err := strconv.Atoi(tagOptions[0])
+		if err != nil {
+			panic(fmt.Sprintf("invalid size in ripscrip tag %q on %s.%s", tagOptions[0], structType.Name(), field.Name))
+		}
+		sm.fields = append(sm.fields, structFieldInfo{
+			name:  field.Name,
+			index: i,
+			size:  size,
+		})
 	}
 	structTypeCache[structType] = sm
 	return sm
