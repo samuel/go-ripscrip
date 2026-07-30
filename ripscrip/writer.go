@@ -17,29 +17,29 @@ func NewWriter(w io.Writer) *Writer {
 	}
 }
 
-//func (w *Writer) Flush() error {
+// func (w *Writer) Flush() error {
 //	if len(w.b) != 0 {
 //		if !strings.HasPrefix(line, "!|") {
 //			return &RawText{Text: line}, nil
 //		}
 //	}
 //	return nil
-//}
+// }
 
 // !|1K|*|W00|c0F|=00000001|R281JF87S|#|#|#
 
-//// KillMouseFields destroys all previously defined hot mouse regions.
-////
-//// This command will "forget" all Mouse Regions.  Use it at the beginning
-//// of each Scene, so that one scene's Mouse Regions don't get used in
-//// another.
-//func (w *Writer) KillMouseFields() error {
+// // KillMouseFields destroys all previously defined hot mouse regions.
+// //
+// // This command will "forget" all Mouse Regions.  Use it at the beginning
+// // of each Scene, so that one scene's Mouse Regions don't get used in
+// // another.
+// func (w *Writer) KillMouseFields() error {
 //	return w.command("1K")
-//}
+// }
 //
-//func (w *Writer) Line(x1, y1, x2, y2 int) error {
+// func (w *Writer) Line(x1, y1, x2, y2 int) error {
 //
-//}
+// }
 
 func (w *Writer) Command(cmd Command) error {
 	cmdTyp := reflect.TypeOf(cmd)

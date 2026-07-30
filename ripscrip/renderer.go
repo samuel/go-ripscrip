@@ -58,7 +58,6 @@ func (r *Renderer) reset() {
 }
 
 func (r *Renderer) ExecuteCommand(cmd Command) error {
-	// fmt.Printf("%+#v\n", cmd)
 	switch cmd := cmd.(type) {
 	case *NoMore:
 		return ErrNoMore
@@ -104,12 +103,13 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		r.gc.SetFillColor(byte(cmd.Color))
 	case *LineStyle:
 		// TODO: cmd.OffDraw -- though it's not supported by PabloDraw so maybe should be optional
-		if cmd.Style < 4 {
+		switch {
+		case cmd.Style < 4:
 			r.gc.SetLinePattern(linePatterns[cmd.Style])
-		} else if cmd.Style == 4 {
+		case cmd.Style == 4:
 			// TODO: PabloDraw reverses the bits and swap the bytes so we do here as well. Make this configurable since this seems to be against spec.
 			r.gc.SetLinePattern(bits.ReverseBytes16(bits.Reverse16(uint16(cmd.UserPat))))
-		} else {
+		default:
 			log.Printf("Unsupported line style %d", cmd.Style)
 			r.gc.SetLinePattern(linePatterns[0])
 		}
@@ -123,17 +123,17 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		} else if cmd.Size > 10 {
 			cmd.Size = 10
 		}
-		r.gc.SetTextStyle(cmd.Font, TextDirection(cmd.Direction), cmd.Size)
+		r.gc.SetTextStyle(cmd.Font, cmd.Direction, cmd.Size)
 	case *TextXY:
 		r.gc.DrawTextXY(cmd.X, cmd.Y, cmd.Text)
 	case *Text:
 		r.gc.DrawText(cmd.Text)
 	case *BeginText:
-		// TODO
+		// TODO: support this?
 	case *EndText:
-		// TODO
+		// TODO: support this?
 	case *RegionText:
-		// TODO
+		// TODO: support this?
 
 	// Drawing
 
@@ -163,19 +163,21 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	case *Arc:
 		r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.Radius, cmd.Radius /* TODO *aspect */, cmd.StartAngle, cmd.EndAngle)
 	case *Oval:
-		if cmd.StartAngle == cmd.EndAngle {
+		switch {
+		case cmd.StartAngle == cmd.EndAngle:
 			// Draw nothing
-		} else if cmd.XRadius == cmd.YRadius%360 {
+		case cmd.XRadius == cmd.YRadius%360:
 			r.gc.DrawEllipse(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius)
-		} else {
+		default:
 			r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
 		}
 	case *OvalArc:
-		if cmd.StartAngle == cmd.EndAngle {
+		switch {
+		case cmd.StartAngle == cmd.EndAngle:
 			// Draw nothing
-		} else if cmd.XRadius == cmd.YRadius%360 {
+		case cmd.XRadius == cmd.YRadius%360:
 			r.gc.DrawEllipse(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius)
-		} else {
+		default:
 			r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
 		}
 	case *PieSlice:
@@ -203,7 +205,6 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	// Buttons
 
 	case *ButtonStyle:
-		// TODO
 	case *Button:
 
 	// Ignored

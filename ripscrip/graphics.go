@@ -17,7 +17,7 @@ const (
 )
 
 const (
-	defaultAspectRatio = 350.0 / 480.0 * 1.06 //0.772; //7.0/9.0; //350.0 / 480.0 * 1.066666;
+	defaultAspectRatio = 350.0 / 480.0 * 1.06 // 0.772; //7.0/9.0; //350.0 / 480.0 * 1.066666;
 	defaultFont        = 2
 	defaultFontSize    = 4
 )

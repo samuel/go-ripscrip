@@ -74,7 +74,7 @@ func (bf *bitmapFont) DrawCharacter(drawer fontDrawer, character byte, x, y, siz
 }
 
 func (bf *bitmapFont) TextSize(s string, size int, vertical bool) (width, height int) {
-	if len(s) == 0 {
+	if s == "" {
 		return 0, 0
 	}
 

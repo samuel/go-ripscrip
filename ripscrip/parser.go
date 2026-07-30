@@ -99,7 +99,6 @@ func decodeCommand(line string) (Command, int, error) {
 			ix = len(line)
 		}
 		return &RawText{Text: line[:ix]}, ix, nil
-		// return nil, 0, fmt.Errorf("expected command start '|' got %q", line)
 	}
 	line = line[1:]
 	// Special case "W0" since it doesn't fit spec (should have a MegaNum of length 2).
@@ -145,10 +144,14 @@ func decodeCommand(line string) (Command, int, error) {
 		return nil, n, err
 	}
 	line = line[n:]
-	return st.(Command), len(origLine) - len(line), err
+	c, ok := st.(Command)
+	if !ok {
+		return nil, n, fmt.Errorf("command %s type struct %T is not a Command", cmd.name, st)
+	}
+	return c, len(origLine) - len(line), nil
 }
 
-func decodeStruct(stValue reflect.Value, line string) (any, int, error) {
+func decodeStruct(stValue reflect.Value, line string) (stif any, n int, err error) {
 	origLine := line
 	stType := stValue.Type()
 	if stType.Kind() == reflect.Pointer {
@@ -197,7 +200,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		}
 		v, err := decodeMegaNum(line[:size])
 		if err != nil {
-			return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+			return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
 		}
 		field.SetInt(int64(v))
 		line = line[size:]
@@ -207,7 +210,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		}
 		v, err := decodeMegaNum(line[:size])
 		if err != nil {
-			return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+			return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
 		}
 		field.SetUint(uint64(v))
 		line = line[size:]
@@ -221,7 +224,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		for i := range n {
 			v, err := decodeMegaNum(line[:size])
 			if err != nil {
-				return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+				return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
 			}
 			f := field.Index(i)
 			switch f.Kind() {
@@ -235,7 +238,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 	case reflect.Slice:
 		n, err := decodeMegaNum(line[:2])
 		if err != nil {
-			return 0, fmt.Errorf("invalid MegaNum %q: %s", line[:size], err)
+			return 0, fmt.Errorf("invalid MegaNum %q: %w", line[:size], err)
 		}
 		line = line[2:]
 		sl := reflect.MakeSlice(field.Type(), n, n)

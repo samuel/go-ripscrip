@@ -2,7 +2,6 @@ package bgifont
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 )
 
@@ -15,11 +14,11 @@ type UnsupportedFontError struct {
 }
 
 func (e InvalidFontError) Error() string {
-	return fmt.Sprintf("bgifont: invalid font, %s", e.Reason)
+	return "bgifont: invalid font, " + e.Reason
 }
 
 func (e UnsupportedFontError) Error() string {
-	return fmt.Sprintf("bgifont: unsupported font, %s", e.Reason)
+	return "bgifont: unsupported font, " + e.Reason
 }
 
 type Font struct {
@@ -77,11 +76,11 @@ func Load(r io.Reader) (*Font, error) {
 	}
 	fnt.InternalName = string(hdr[2:6])
 	hdr = hdr[6:]
-	// fileSize := int(hdr[0]) | (int(hdr[1]) << 8) // should be size of file minus header size
+	// fileSize -> int(hdr[0]) | (int(hdr[1]) << 8) // should be size of file minus header size
 	fnt.MajorVersion = hdr[2]
 	fnt.MinorVersion = hdr[3]
-	//fnt.BGIMinMajorVersion = hdr[4]
-	//fnt.BGIMinMinorVersion = hdr[5]
+	// BGIMinMajorVersion -> hdr[4]
+	// BGIMinMinorVersion -> hdr[5]
 	if hdr[4] != 0x01 || hdr[5] != 0x00 { // minimum major and minor version
 		return nil, InvalidFontError{Reason: "bad minimum version"}
 	}
@@ -92,12 +91,11 @@ func Load(r io.Reader) (*Font, error) {
 	numChar := int(hdr[1]) | (int(hdr[2]) << 8)
 	firstCharacter := int(hdr[4])
 	strokeDefOffset := int(hdr[5]) | (int(hdr[6]) << 8) + headerSize
-	//scananble := hdr[7] != 0
+	// scannable -> hdr[7] != 0
 	fnt.OriginTopOfCapital = int(int8(hdr[8]))
 	fnt.OriginToBaseline = int(int8(hdr[9]))
 	fnt.OriginToBottomDescender = int(int8(hdr[10]))
 	fnt.Name = string(hdr[11:15])
-	//fmt.Printf("NumChar=%d firstChar=%d strokeDefOffset=%d (%04x)\n", numChar, firstChar, strokeDefOffset, strokeDefOffset)
 	hdr = hdr[16:]
 	charDefOffsets := make([]int, numChar)
 	for i := range charDefOffsets {
@@ -125,18 +123,18 @@ func Load(r io.Reader) (*Font, error) {
 		bc = fnt.Characters['M']
 	}
 	if bc != nil {
-		min, max := bc.YRange()
-		fnt.CapitalHeight = absInt(max)
-		fnt.BaseHeight = absInt(min)
+		ymin, ymax := bc.YRange()
+		fnt.CapitalHeight = absInt(ymax)
+		fnt.BaseHeight = absInt(ymin)
 	}
 	fnt.LowerCaseHeight = fnt.CapitalHeight / 2
 	if bc := fnt.Characters['q']; bc != nil {
-		min, _ := bc.YRange()
-		fnt.DescenderHeight = absInt(min)
+		ymin, _ := bc.YRange()
+		fnt.DescenderHeight = absInt(ymin)
 	}
 	if bc := fnt.Characters['x']; bc != nil {
-		_, max := bc.YRange()
-		fnt.LowerCaseHeight = absInt(max)
+		_, ymax := bc.YRange()
+		fnt.LowerCaseHeight = absInt(ymax)
 	}
 
 	return fnt, nil
@@ -162,21 +160,21 @@ func (f *Font) TextSize(s string, size int, vertical bool) (width, height int) {
 	return width, height
 }
 
-func (c *Character) YRange() (min, max int) {
+func (c *Character) YRange() (ymin, ymax int) {
 	if c == nil {
 		return 0, 0
 	}
 	isFirst := true
 	for _, s := range c.Strokes {
-		if isFirst || s.Y > max {
-			max = s.Y
+		if isFirst || s.Y > ymax {
+			ymax = s.Y
 		}
-		if isFirst || s.Y < min {
-			min = s.Y
+		if isFirst || s.Y < ymin {
+			ymin = s.Y
 		}
 		isFirst = false
 	}
-	return min, max
+	return ymin, ymax
 }
 
 func decodeCharacter(d []byte, width int) (*Character, error) {

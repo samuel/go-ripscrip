@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"log/slog"
 	"math"
 	"slices"
 	"sort"
@@ -58,9 +59,9 @@ func (rc *rasterContext) BGColor() byte {
 	return rc.bgColor
 }
 
-func (rc *rasterContext) Clear(color byte) {
+func (rc *rasterContext) Clear(clr byte) {
 	for i := range rc.im.Pix {
-		rc.im.Pix[i] = color
+		rc.im.Pix[i] = clr
 	}
 }
 
@@ -247,14 +248,15 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 	if lXDelta < 0 {
 		lXDelta = -lXDelta
 	}
-	//var drawUpdates = updates ?? new List<Rectangle>();
+	// var drawUpdates = updates ?? new List<Rectangle>();
 
 	var offset int
-	if lXDelta == 0 {
+	switch {
+	case lXDelta == 0:
 		rc.fillY(x1, minInt(y1, y2), lYDelta+1, &offset)
-	} else if lYDelta == 0 {
+	case lYDelta == 0:
 		rc.fillX(y1, minInt(x1, x2), lXDelta+1, &offset)
-	} else if lXDelta >= lYDelta {
+	case lXDelta >= lYDelta:
 		lAdvance := 1
 		var pos Point
 		var lStep int
@@ -306,7 +308,7 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 			pos.Y += lAdvance
 		}
 		rc.fillX(pos.Y, pos.X, lEndLength, &offset)
-	} else if lXDelta < lYDelta {
+	case lXDelta < lYDelta:
 		var pos Point
 		var lAdvance int
 		if y1 < y2 {
@@ -326,7 +328,7 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 		}
 
 		lWholeStep := lYDelta / lXDelta
-		lAdjUp := (lYDelta % lXDelta)
+		lAdjUp := lYDelta % lXDelta
 		lAdjDown := lXDelta * 2
 		lError := lAdjUp - lAdjDown
 		lAdjUp *= 2
@@ -357,11 +359,11 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 		}
 		rc.fillY(pos.X, pos.Y, lEndLength, &offset)
 	}
-	//if (updates == null)
+	// if (updates == null)
 	//	UpdateRegion(drawUpdates);
 }
 
-//func (rc *rasterContext) DrawLine(x0, y0, x1, y1 int) {
+// func (rc *rasterContext) DrawLine(x0, y0, x1, y1 int) {
 //	if rc.lineWidth == 1 {
 //		if x0 == x1 && y0 == y1 {
 //			setPixel(rc.im, x0, y0, rc.fgColor)
@@ -382,7 +384,7 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 //			drawVarThickLine(rc.im, x0, y0, x1, y1, fixedWidth(sideWidth), fixedWidth(sideWidth), rc.fgColor)
 //		}
 //	}
-//}
+// }
 
 func (rc *rasterContext) DrawFilledPolygon(points []Point) {
 	if len(points) <= 1 {
@@ -460,7 +462,7 @@ func (rc *rasterContext) fillX(y, startx, count int, offset *int) {
 	}
 
 	for x := startx; x <= endx; x++ {
-		//if lineStyleBits[Math.Abs(offset % lineStyleBits.Length)] {
+		// if lineStyleBits[Math.Abs(offset % lineStyleBits.Length)] {
 		if rc.linePattern>>(15-(*offset&15))&1 != 0 {
 			for cy := starty; cy <= endy; cy++ {
 				rc.setPixel(x, cy, rc.fgColor)
@@ -505,7 +507,7 @@ func (rc *rasterContext) fillY(x, starty, count int, offset *int) {
 		endy = rc.h - 1
 	}
 	for y := starty; y <= endy; y++ {
-		//if (lineStyleBits[Math.Abs(offset++ % lineStyleBits.Length)]) {
+		// if (lineStyleBits[Math.Abs(offset++ % lineStyleBits.Length)]) {
 		if rc.linePattern>>(15-(*offset&15))&1 != 0 {
 			for cx := startx; cx <= endx; cx++ {
 				rc.setPixel(cx, y, rc.fgColor)
@@ -569,7 +571,7 @@ func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 	} else {
 		ypat := y0 & 7
 		for y := y0; y <= y1; y++ {
-			xpatmask := (byte)(128 >> (x0 & 7))
+			xpatmask := byte(128 >> (x0 & 7))
 			pat := rc.fillPattern[ypat]
 			for x := x0; x <= x1; x++ {
 				if (pat & xpatmask) != 0 {
@@ -597,6 +599,7 @@ func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 // 	return rc.fillColor
 // }
 
+//nolint:revive // currently a no-op so the arguments are not used
 func (rc *rasterContext) DrawRoundedRectangle(x, y, width, height, r float64) {
 	panic("TODO")
 }
@@ -795,9 +798,9 @@ func (rc *rasterContext) SetTextStyle(font int, direction TextDirection, size in
 	} else if size > 10 {
 		size = 10
 	}
-	// TODO
-	if font >= len(fonts) {
-		panic(fmt.Sprintf("Unsupported font %d", font))
+	if font < 0 || font >= len(fonts) {
+		slog.Error("ripscrip: unsupported font", "font", font)
+		font = max(0, min(len(fonts)-1, font))
 	}
 	rc.font = font
 	rc.textDirection = direction
@@ -932,13 +935,13 @@ func (rc *rasterContext) scanEllipse(x, y, startAngle, endAngle, radiusx, radius
 
 		if e2 <= stopy {
 			yoffset++
-			//er += stopy += incx;
+			// er += stopy += incx;
 			stopy += incx
 			er += stopy
 		}
 		if e2 >= stopx {
 			xoffset--
-			//er += stopx += incy;
+			// er += stopx += incy;
 			stopx += incy
 			er += stopx
 		}

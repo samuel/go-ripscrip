@@ -84,8 +84,8 @@ var ega64ColorPalette = [64]color.Color{
 // values (e.g. a max value of 63 * 4 = 252 (0xfc). I believe this is the wrong approach however since
 // that's not how they would be represented on screen.
 
-//// https://github.com/picoe/Eto/blob/develop/src/Eto/Drawing/Palette.cs
-//var ega64ColorPalette = [64]color.Color{
+// // https://github.com/picoe/Eto/blob/develop/src/Eto/Drawing/Palette.cs
+// var ega64ColorPalette = [64]color.Color{
 //	color.RGBA{0x00, 0x00, 0x00, 0xff}, // 0
 //	color.RGBA{0x00, 0x00, 0xa8, 0xff}, // 1
 //	color.RGBA{0x00, 0xa8, 0x00, 0xff}, // 2
@@ -150,9 +150,9 @@ var ega64ColorPalette = [64]color.Color{
 //	color.RGBA{0xfc, 0x54, 0xfc, 0xff},
 //	color.RGBA{0xfc, 0xfc, 0x54, 0xff},
 //	color.RGBA{0xfc, 0xfc, 0xfc, 0xff},
-//}
+// }
 
-//var dos16ColorPalette = [16]color.Color{
+// var dos16ColorPalette = [16]color.Color{
 //	color.RGBA{0x00, 0x00, 0x00, 0xff},
 //	color.RGBA{0x00, 0x00, 0xa8, 0xff},
 //	color.RGBA{0x00, 0xa8, 0x00, 0xff},
@@ -169,7 +169,7 @@ var ega64ColorPalette = [64]color.Color{
 //	color.RGBA{0xfc, 0x54, 0xfc, 0xff},
 //	color.RGBA{0xfc, 0xfc, 0x54, 0xff},
 //	color.RGBA{0xfc, 0xfc, 0xfc, 0xff},
-//}
+// }
 
 var defaultPalette = [16]color.Color{
 	ega64ColorPalette[0],

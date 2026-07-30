@@ -16,8 +16,8 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
 		fnt, err := Load(f)
+		_ = f.Close()
 		if err != nil {
 			t.Fatalf("%s: %s", path, err)
 		}

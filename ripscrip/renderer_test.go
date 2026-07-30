@@ -1,13 +1,21 @@
 package ripscrip
 
 import (
+	"flag"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
+	"path/filepath"
 	"testing"
 )
+
+// saveOutput enables writing rendered images to the testout directory. Off by
+// default so tests don't leave files behind. Enable with "go test -save".
+var saveOutput = flag.Bool("save", false, "save rendered output images to the testout directory")
+
+const testOutDir = "testout"
 
 func TestRenderPrimitives(t *testing.T) {
 	primitives := []string{
@@ -38,9 +46,9 @@ func TestRenderPrimitives(t *testing.T) {
 				t.Fatal(err)
 			}
 			if diffImg != nil {
-				encodePNG(t, diffImg, "testout/"+p+"_failed.png")
-				encodePNG(t, img, "testout/"+p+"_gen.png")
-				encodePNG(t, expImg, "testout/"+p+"_exp.png")
+				encodeTestOutputPNG(t, diffImg, p+"_failed.png")
+				encodeTestOutputPNG(t, img, p+"_gen.png")
+				encodeTestOutputPNG(t, expImg, p+"_exp.png")
 				t.Errorf("%s differed", p)
 			}
 		})
@@ -80,9 +88,9 @@ func TestRenderImages(t *testing.T) {
 				t.Fatal(err)
 			}
 			if diffImg != nil {
-				encodePNG(t, diffImg, "testout/"+p+"_failed.png")
-				encodePNG(t, img, "testout/"+p+"_gen.png")
-				encodePNG(t, expImg, "testout/"+p+"_exp.png")
+				encodeTestOutputPNG(t, diffImg, p+"_failed.png")
+				encodeTestOutputPNG(t, img, p+"_gen.png")
+				encodeTestOutputPNG(t, expImg, p+"_exp.png")
 				t.Errorf("%s differed", p)
 			}
 		})
@@ -112,16 +120,28 @@ func TestRenderLargeImages(t *testing.T) {
 				t.Fatal(err)
 			}
 			if diffImg != nil {
-				encodePNG(t, diffImg, "testout/"+p+"_failed.png")
-				encodePNG(t, img, "testout/"+p+"_gen.png")
-				encodePNG(t, expImg, "testout/"+p+"_exp.png")
+				encodeTestOutputPNG(t, diffImg, p+"_failed.png")
+				encodeTestOutputPNG(t, img, p+"_gen.png")
+				encodeTestOutputPNG(t, expImg, p+"_exp.png")
 				t.Errorf("%s differed", p)
 			}
 		})
 	}
 }
 
-func encodePNG(t *testing.T, img image.Image, path string) {
+// encodeTestOutputPNG writes img to path if the -save flag is set, otherwise it does
+// nothing. Any parent directories are created as needed.
+func encodeTestOutputPNG(t *testing.T, img image.Image, name string) {
+	t.Helper()
+	if !*saveOutput {
+		return
+	}
+	path := filepath.Join(testOutDir, name)
+	if dir := filepath.Dir(path); dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("Failed to create output directory %s: %s", dir, err)
+		}
+	}
 	fo, err := os.Create(path)
 	if err != nil {
 		t.Fatalf("Failed to created failed png: %s", err)
@@ -132,7 +152,7 @@ func encodePNG(t *testing.T, img image.Image, path string) {
 	}
 }
 
-func compareImageToFile(img image.Image, filename string) (image.Image, image.Image, error) {
+func compareImageToFile(img image.Image, filename string) (dfImg, flImg image.Image, err error) {
 	f, err := os.Open(filename)
 	if err != nil {
 		return nil, nil, err
@@ -152,9 +172,9 @@ func compareImageToFile(img image.Image, filename string) (image.Image, image.Im
 			c1 := img.At(x, y)
 			c2 := img2.At(x, y)
 			if cmpColor(c1, c2) {
-				//diffImg.Set(x, y, c1)
 				diffImg.Set(x, y, color.Black)
 			} else {
+				//nolint:gocritic
 				// fmt.Printf("color mismatch at %d,%d: %v != %v\n", x, y, c1, c2)
 				c := color.RGBA{R: 0, G: 255, B: 0, A: 255}
 				if colorIsZero(c1) {

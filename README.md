@@ -1,0 +1,88 @@
+# Go Library for Remote Image Protocol Script "RIPscrip"
+
+A Go library and tools for parsing and rendering RIPscrip, the vector graphics
+protocol used by BBSes in the early 1990s. RIPscrip files are text files that
+encode drawing commands such as lines, circles, bars, fills, and text.
+
+Rendering targets the original EGA display: 640×350 pixels with a 16-color
+palette.
+
+## Install
+
+```bash
+go get github.com/samuel/ripscrip
+```
+
+## Library
+
+Render a RIP file to an image:
+
+```go
+f, err := os.Open("example.rip")
+if err != nil {
+	log.Fatal(err)
+}
+defer f.Close()
+
+img, err := ripscrip.Render(f) // *image.Paletted
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+For more control, read commands one at a time and execute them yourself. This
+is how you draw a file incrementally, for example to animate it:
+
+```go
+p := ripscrip.NewParser(f)
+r := ripscrip.NewRenderer()
+for p.Next() {
+	cmd, err := p.Command()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := r.ExecuteCommand(cmd); errors.Is(err, ripscrip.ErrNoMore) {
+		break // end of the drawing
+	} else if err != nil {
+		log.Fatal(err)
+	}
+}
+img := r.Image()
+```
+
+`ripscrip.Writer` does the reverse, turning command structs back into RIPscrip
+text.
+
+## Tools
+
+`riptogif` converts a RIP file to an animated GIF that replays the drawing at
+modem speed. Output is written next to the input as `<input>.gif`.
+
+```bash
+go run ./riptogif/ -baud 9600 -fps 30 input.rip
+```
+
+Flags:
+
+- `-baud` — simulated modem speed (default 9600)
+- `-fps` — frames per second (default 30)
+- `-time` — total animation length; overrides `-baud`
+- `-closest` — with `-time`, snap to the nearest real baud rate
+- `-v` — verbose output
+
+## Packages
+
+- `ripscrip` — parser, renderer, writer, fonts, palettes, and fill patterns
+- `bgifont` — reader for Borland `.CHR` stroke fonts, used for RIPscrip's
+  vector text
+
+## Development
+
+```bash
+go build ./...
+go test ./...
+golangci-lint run
+
+# Save rendered/diff images from the tests to ripscrip/testout/
+go test ./ripscrip/ -save
+```

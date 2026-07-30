@@ -1,8 +1,6 @@
 package ripscrip
 
 import (
-	"image/png"
-	"os"
 	"testing"
 )
 
@@ -19,17 +17,10 @@ func TestRasterContextText(t *testing.T) {
 	c.SetTextStyle(1, TextDirectionHorizontal, 1)
 	c.DrawTextXY(0, 20, "Testing")
 
-	f, err := os.Create("testout/raster_test_text.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, c.Image()); err != nil {
-		t.Fatal(err)
-	}
+	encodeTestOutputPNG(t, c.Image(), "raster_test_text.png")
 }
 
-//func TestRasterContext(t *testing.T) {
+// func TestRasterContext(t *testing.T) {
 //	c := newRasterContext(egaWidth, egaHeight, 0)
 //	c.Clear()
 //
@@ -75,4 +66,4 @@ func TestRasterContextText(t *testing.T) {
 //	if err := png.Encode(f, c.Image()); err != nil {
 //		t.Fatal(err)
 //	}
-//}
+// }

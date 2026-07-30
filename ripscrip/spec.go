@@ -814,7 +814,6 @@ func infoForStruct(structType reflect.Type) *structInfo {
 	}
 
 	sm = &structInfo{}
-	// fieldIndex := make(map[string]int)
 	for i := 0; i < structType.NumField(); i++ {
 		field := structType.Field(i)
 		if field.PkgPath != "" && !field.Anonymous {
@@ -828,20 +827,10 @@ func infoForStruct(structType reflect.Type) *structInfo {
 			if err != nil {
 				panic(fmt.Sprintf("invalid size in ripscrip tag %q", tagOptions[0]))
 			}
-			// countFieldIndex := -1
-			// if len(tagOptions) > 1 {
-			// 	var ok bool
-			// 	countFieldIndex, ok = fieldIndex[tagOptions[1]]
-			// 	if !ok {
-			// 		panic(fmt.Sprintf("no count field %s found", tagOptions[1]))
-			// 	}
-			// }
-			// fieldIndex[field.Name] = len(sm.fields)
 			sm.fields = append(sm.fields, structFieldInfo{
 				name:  field.Name,
 				index: i,
 				size:  size,
-				// countFieldIndex: countFieldIndex,
 			})
 		}
 	}

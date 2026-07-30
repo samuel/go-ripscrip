@@ -24,11 +24,12 @@ func decodeMegaNum(mn string) (int, error) {
 	var v int
 	for _, c := range mn {
 		var n int
-		if c >= '0' && c <= '9' {
+		switch {
+		case c >= '0' && c <= '9':
 			n = int(c) - '0'
-		} else if c >= 'A' && c <= 'Z' {
+		case c >= 'A' && c <= 'Z':
 			n = int(c) - 'A' + 10
-		} else {
+		default:
 			return 0, fmt.Errorf("invalid MegaNum character %c", c)
 		}
 		v = (v * 36) + n
