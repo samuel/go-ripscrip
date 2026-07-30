@@ -16,7 +16,7 @@ import (
 func FuzzRender(f *testing.F) {
 	// Seed with the corpus, so the fuzzer starts from input that reaches deep
 	// into the renderer rather than having to discover the syntax.
-	for _, dir := range []string{"../testfiles", "../testfiles/bad", "../largetests"} {
+	for _, dir := range []string{"../testdata", "../testdata/bad", "../testdata/largetests"} {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue

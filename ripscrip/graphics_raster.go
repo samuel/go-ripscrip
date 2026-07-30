@@ -50,7 +50,7 @@ func newRasterContext(width, height int, aspect float64, palette color.Palette) 
 		// RIP_FILL_STYLE draws nothing visible. That is deliberate, and not what
 		// BGI does — PabloDraw's canvas defaults to solid. It is what the renderer
 		// that produced the golden images does: switching this to solid changes
-		// testfiles/basic_pie.png, which draws a pie slice before setting a fill
+		// testdata/basic_pie.png, which draws a pie slice before setting a fill
 		// style, and makes it stop matching. Three corpus files depend on it
 		// (basic_pie, hello2, ukiyoe).
 		fillPattern:   fillPatterns[0],
@@ -801,10 +801,17 @@ func (rc *rasterContext) GetImage(x0, y0, x1, y1 int) *image.Paletted {
 	// The captured region keeps its requested size so a later blit lines up;
 	// only the reads are bounded. Anything outside stays color 0, which is what
 	// reading past the canvas used to yield.
+	//
+	// Copy the palette indices, not the colors. Going through color.Color would
+	// send each pixel through Palette.Index, which returns the *first* index
+	// holding that color — so a palette with two slots set to the same RGB, which
+	// RIP files do produce, silently rewrites one index to the other. That is
+	// invisible on screen and fatal later: RIP_FILL takes a border color by index,
+	// so a boundary pasted back under the wrong index stops stopping the fill.
 	clip := rc.clipRect()
 	for y := maxInt(y0, clip.Min.Y); y <= minInt(y1, clip.Max.Y-1); y++ {
 		for x := maxInt(x0, clip.Min.X); x <= minInt(x1, clip.Max.X-1); x++ {
-			im.Set(x-x0, y-y0, rc.im.At(x, y))
+			im.SetColorIndex(x-x0, y-y0, rc.im.ColorIndexAt(x, y))
 		}
 	}
 	return im

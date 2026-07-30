@@ -21,18 +21,18 @@ import (
 var updateCorpus = flag.Bool("update", false, "rewrite the corpus manifest instead of checking it")
 
 const (
-	corpusManifest = "testdata/corpus.sha256"
+	corpusManifest = "../testdata/corpus.sha256"
 	corpusSlow     = time.Second
 )
 
 // corpusDirs are searched for .rip files, relative to this package.
-var corpusDirs = []string{"../testfiles", "../testfiles/bad", "../largetests"}
+var corpusDirs = []string{"../testdata", "../testdata/bad", "../testdata/largetests"}
 
 // TestCorpus renders every file in the corpus and compares a hash of the result
 // against a checked-in manifest.
 //
 // Only 16 of the ~80 corpus files have golden images, so most of the corpus used
-// to be covered by nothing: testfiles/fiero.rip rendered as a near-blank canvas
+// to be covered by nothing: testdata/fiero.rip rendered as a near-blank canvas
 // for a long time without any test noticing. Hashes cover every file for the size
 // of one text file, at the cost of telling you only that a render changed, not
 // how. Use -save to write the new image to testout/ when one does.
@@ -58,7 +58,7 @@ func TestCorpus(t *testing.T) {
 	}
 	// The viewport option changes what three files render, so pin both ways.
 	for _, p := range viewportImages {
-		path := "../testfiles/" + p.name + ".rip"
+		path := "../testdata/" + p.name + ".rip"
 		img, err := renderCorpusFile(t, path, true)
 		if err != nil {
 			t.Fatalf("%s with the viewport enabled: %s", p.name, err)

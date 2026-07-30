@@ -66,21 +66,34 @@ text.
 
 ## Tools
 
-`riptogif` converts a RIP file to an animated GIF that replays the drawing at
-modem speed. Output is written next to the input as `<input>.gif`.
+`ripconv` renders a RIP file to an image. By default it writes a PNG of the
+finished drawing; with `-anim` it writes an animated GIF that replays the drawing
+at modem speed, the way these files were originally watched arriving over a
+dialup connection.
 
 ```bash
-go run ./riptogif/ -baud 9600 -fps 30 input.rip
+go run ./cmd/ripconv input.rip                      # input.png
+go run ./cmd/ripconv -anim -baud 9600 input.rip     # input.gif
 ```
 
+Output goes next to the input with the extension replaced. An existing file is
+never overwritten unless you pass `-f`, since a reference image of the same name
+often sits beside the input.
+
 Flags:
+
+- `-anim` — write an animated GIF instead of a PNG
+- `-out` — output path (default: the input with a `.png`/`.gif` extension)
+- `-f` — overwrite the output if it exists
+- `-viewport` — honor `RIP_VIEWPORT` (see Options above)
+- `-v` — verbose output
+
+Animation only:
 
 - `-baud` — simulated modem speed (default 9600)
 - `-fps` — frames per second (default 30)
 - `-time` — total animation length; overrides `-baud`
 - `-closest` — with `-time`, snap to the nearest real baud rate
-- `-viewport` — honor `RIP_VIEWPORT` (see Options above)
-- `-v` — verbose output
 
 ## Packages
 

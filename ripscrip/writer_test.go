@@ -75,7 +75,7 @@ func TestWriterLines(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testfiles/basic_lines.rip", b.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("../testdata/basic_lines.rip", b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -112,7 +112,7 @@ func TestWriterBar(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testfiles/basic_bar.rip", b.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("../testdata/basic_bar.rip", b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -209,7 +209,7 @@ func TestWriterPieSlice(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testfiles/basic_pie.rip", b.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("../testdata/basic_pie.rip", b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -276,7 +276,7 @@ func TestWriterText(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testfiles/basic_text.rip", b.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("../testdata/basic_text.rip", b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

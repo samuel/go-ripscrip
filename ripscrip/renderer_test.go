@@ -13,14 +13,19 @@ import (
 	"testing"
 )
 
-// The golden images were produced by another RIPscrip renderer, not by this one:
-// they use the EGA palette scaled by 4 (0, 84, 168, 252) where this package uses
-// 255/3 (0, 85, 170, 255). compareImageToFile allows 10 per channel, which covers
-// that. Keeping them externally sourced is the point — they check this renderer
-// against an independent implementation rather than against itself.
+// The golden images are PabloDraw output, not this renderer's: they use the EGA
+// palette scaled by 4 (0, 84, 168, 252) where this package uses 255/3
+// (0, 85, 170, 255), which is exactly what `PabloDraw --convert` emits.
+// compareImageToFile allows 10 per channel, which covers that. Keeping them
+// externally sourced is the point — they check this renderer against the
+// implementation it is a port of rather than against itself.
 //
-// One documented exception: two pixels of testfiles/garfield.png were corrected
-// by hand. This is due to rounding differences. This library matches PabloDraw.
+// TestPabloDrawParity compares against PabloDraw live for the whole corpus when
+// the binary is installed; DIVERGENCES.md records where the two disagree.
+//
+// One documented exception: two pixels of testdata/garfield.png were corrected
+// by hand, because the Bezier vertex there lands on exactly .5 and the last bit
+// of .NET's Math.Exp decides it. See DIVERGENCES.md.
 
 // saveOutput enables writing rendered images to the testout directory. Off by
 // default so tests don't leave files behind. Enable with "go test -save".
@@ -56,7 +61,7 @@ func TestRenderPrimitives(t *testing.T) {
 	}
 	for _, p := range primitives {
 		t.Run(p, func(t *testing.T) {
-			f, err := os.Open(fixturePath(t, "../testfiles", p+".rip"))
+			f, err := os.Open(fixturePath(t, "../testdata", p+".rip"))
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", p, err)
 			}
@@ -66,7 +71,7 @@ func TestRenderPrimitives(t *testing.T) {
 				t.Fatalf("Failed to render %s: %s", p, err)
 			}
 
-			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testfiles", p+".png"))
+			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testdata", p+".png"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,7 +103,7 @@ func TestRenderImages(t *testing.T) {
 	}
 	for _, p := range primitives {
 		t.Run(p, func(t *testing.T) {
-			f, err := os.Open(fixturePath(t, "../testfiles", p+".rip"))
+			f, err := os.Open(fixturePath(t, "../testdata", p+".rip"))
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", p, err)
 			}
@@ -108,7 +113,7 @@ func TestRenderImages(t *testing.T) {
 				t.Fatalf("Failed to render %s: %s", p, err)
 			}
 
-			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testfiles", p+".png"))
+			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testdata", p+".png"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,6 +129,10 @@ func TestRenderImages(t *testing.T) {
 
 // viewportImages are the corpus files that use RIP_VIEWPORT, with the rectangle
 // each one declares (inclusive corners, as they appear in the file).
+//
+// There are no golden images for these: PabloDraw doesn't implement the viewport,
+// so a golden could only ever be this renderer's own output. TestCorpus pins them
+// instead, via its "[viewport]" manifest entries.
 var viewportImages = []struct {
 	name           string
 	x0, y0, x1, y1 int
@@ -133,36 +142,6 @@ var viewportImages = []struct {
 	{name: "ripdelic", x1: 639, y1: 348},
 }
 
-// TestRenderViewportImages pins the rendering of the viewport-using files with
-// WithViewport enabled. The goldens next to the normal ones stay as the
-// viewport-off behaviour, so both are covered.
-func TestRenderViewportImages(t *testing.T) {
-	for _, p := range viewportImages {
-		t.Run(p.name, func(t *testing.T) {
-			f, err := os.Open(fixturePath(t, "../testfiles", p.name+".rip"))
-			if err != nil {
-				t.Fatalf("Failed to open %s: %s", p.name, err)
-			}
-			img, err := Render(f, WithViewport(true))
-			f.Close()
-			if err != nil {
-				t.Fatalf("Failed to render %s: %s", p.name, err)
-			}
-
-			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testfiles/viewport", p.name+".png"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if diffImg != nil {
-				encodeTestOutputPNG(t, diffImg, p.name+"_viewport_failed.png")
-				encodeTestOutputPNG(t, img, p.name+"_viewport_gen.png")
-				encodeTestOutputPNG(t, expImg, p.name+"_viewport_exp.png")
-				t.Errorf("%s differed", p.name)
-			}
-		})
-	}
-}
-
 // TestViewportOnlyRemovesOutsidePixels checks that honoring the viewport is a pure
 // truncation: every pixel that changes must lie outside the declared rectangle.
 // A pixel changing inside it would mean the geometry moved, not just got clipped.
@@ -170,7 +149,7 @@ func TestViewportOnlyRemovesOutsidePixels(t *testing.T) {
 	for _, p := range viewportImages {
 		t.Run(p.name, func(t *testing.T) {
 			render := func(viewport bool) *image.Paletted {
-				f, err := os.Open(fixturePath(t, "../testfiles", p.name+".rip"))
+				f, err := os.Open(fixturePath(t, "../testdata", p.name+".rip"))
 				if err != nil {
 					t.Fatalf("Failed to open %s: %s", p.name, err)
 				}
@@ -213,7 +192,7 @@ func TestRenderLargeImages(t *testing.T) {
 	for _, file := range primitives {
 		p := strings.TrimSuffix(file, ".rip")
 		t.Run(p, func(t *testing.T) {
-			f, err := os.Open(fixturePath(t, "../largetests", file))
+			f, err := os.Open(fixturePath(t, "../testdata/largetests", file))
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", file, err)
 			}
@@ -223,7 +202,7 @@ func TestRenderLargeImages(t *testing.T) {
 				t.Fatalf("Failed to render %s: %s", file, err)
 			}
 
-			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../largetests", p+".png"))
+			diffImg, expImg, err := compareImageToFile(img, fixturePath(t, "../testdata/largetests", p+".png"))
 			if err != nil {
 				t.Fatal(err)
 			}
