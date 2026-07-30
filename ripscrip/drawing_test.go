@@ -30,8 +30,10 @@ func TestDrawOvalArcAngles(t *testing.T) {
 	if quarter >= full {
 		t.Errorf("quarter oval drew %d px, full oval %d px; the quarter should be smaller", quarter, full)
 	}
-	if none := renderPixelCount(t, "!|V2S2S00000001E1E"); none != 0 {
-		t.Errorf("oval with equal start and end angles drew %d px, expected 0", none)
+	// A zero length arc plots the single point at that angle. testfiles/finishln.rip
+	// relies on this: it draws one pixel with a 278-278 degree OvalArc.
+	if point := renderPixelCount(t, "!|V2S2S00000001E1E"); point != 1 {
+		t.Errorf("oval with equal start and end angles drew %d px, expected 1", point)
 	}
 }
 

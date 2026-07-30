@@ -13,6 +13,15 @@ import (
 	"testing"
 )
 
+// The golden images were produced by another RIPscrip renderer, not by this one:
+// they use the EGA palette scaled by 4 (0, 84, 168, 252) where this package uses
+// 255/3 (0, 85, 170, 255). compareImageToFile allows 10 per channel, which covers
+// that. Keeping them externally sourced is the point — they check this renderer
+// against an independent implementation rather than against itself.
+//
+// One documented exception: two pixels of testfiles/garfield.png were corrected
+// by hand. This is due to rounding differences. This library matches PabloDraw.
+
 // saveOutput enables writing rendered images to the testout directory. Off by
 // default so tests don't leave files behind. Enable with "go test -save".
 var saveOutput = flag.Bool("save", false, "save rendered output images to the testout directory")

@@ -1,19 +1,22 @@
 package ripscrip
 
 import (
+	"bytes"
 	"embed"
 	"fmt"
 	"io"
-	"path/filepath"
-	"slices"
-	"sort"
-	"strings"
+	"io/fs"
 
 	"github.com/samuel/ripscrip/bgifont"
+	"github.com/samuel/ripscrip/bgifont/stockfonts"
 )
 
-//go:embed fonts/*
-var fontsFS embed.FS
+// The stroke fonts come from stockfonts, which owns the only copy. This embed is
+// just for the bitmap font, which is RIPscrip's own: naming the file rather than
+// globbing the directory keeps a stray file from being picked up as a font.
+//
+//go:embed fonts/cp737.f08
+var bitmapFS embed.FS
 
 type fontDrawer interface {
 	bgifont.Drawer
@@ -85,81 +88,63 @@ func (bf *bitmapFont) TextSize(s string, size int, vertical bool) (width, height
 	return width, height
 }
 
+// fontTable is the RIPscrip font numbering: index 0 is the CP737 8x8 bitmap font
+// and 1-10 are the Borland stroke fonts. Do not reorder or insert — the index is
+// wire visible, chosen by the RIP_FONT_STYLE command.
+var fontTable = []struct {
+	name string
+	load func() (font, error)
+}{
+	{name: "cp737.f08", load: loadBitmapFont},
+	{name: "trip.chr", load: loadStockFont("trip.chr")},
+	{name: "litt.chr", load: loadStockFont("litt.chr")},
+	{name: "sans.chr", load: loadStockFont("sans.chr")},
+	{name: "goth.chr", load: loadStockFont("goth.chr")},
+	{name: "scri.chr", load: loadStockFont("scri.chr")},
+	{name: "simp.chr", load: loadStockFont("simp.chr")},
+	{name: "tscr.chr", load: loadStockFont("tscr.chr")},
+	{name: "lcom.chr", load: loadStockFont("lcom.chr")},
+	{name: "euro.chr", load: loadStockFont("euro.chr")},
+	{name: "bold.chr", load: loadStockFont("bold.chr")},
+}
+
 var fonts []font
 
 func init() {
-	entries, err := fontsFS.ReadDir("fonts")
-	if err != nil {
-		panic(err)
-	}
-	names := make([]string, len(entries))
-	for i, e := range entries {
-		names[i] = e.Name()
-	}
-	fontOrder := []string{
-		"CP737.F08",
-		"TRIP.CHR",
-		"LITT.CHR",
-		"SANS.CHR",
-		"GOTH.CHR",
-		"SCRI.CHR",
-		"SIMP.CHR",
-		"TSCR.CHR",
-		"LCOM.CHR",
-		"EURO.CHR",
-		"BOLD.CHR",
-	}
-	sort.Slice(names, func(i, j int) bool {
-		ii := slices.Index(fontOrder, names[i])
-		ji := slices.Index(fontOrder, names[j])
-		if ii < 0 {
-			return ji < 0
-		}
-		if ji < 0 {
-			return true
-		}
-		return ii < ji
-	})
-	for _, name := range names {
-		fnt, err := loadFontFromFontsFS(name)
+	fonts = make([]font, len(fontTable))
+	for i, e := range fontTable {
+		fnt, err := e.load()
 		if err != nil {
-			panic(err)
+			panic(fmt.Sprintf("ripscrip: loading font %d (%s): %s", i, e.name, err))
 		}
-		fonts = append(fonts, fnt)
+		fonts[i] = fnt
 	}
 }
 
-func loadFontFromFontsFS(name string) (font, error) {
-	ext := strings.ToUpper(filepath.Ext(name))
-	switch ext {
-	case ".F08":
-		return loadBitmapFontFromFontsFS(name, 8, 8)
-	case ".CHR":
-		return loadBGIFontFromFontsFS(name)
+// loadStockFont returns a loader for one of the Borland stroke fonts.
+func loadStockFont(name string) func() (font, error) {
+	return func() (font, error) {
+		b, err := fs.ReadFile(stockfonts.FS(), name)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load font %s: %w", name, err)
+		}
+		fnt, err := bgifont.Load(bytes.NewReader(b))
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse font %s: %w", name, err)
+		}
+		return bgiFont{fnt}, nil
 	}
-	return nil, fmt.Errorf("unknown find extension %q", ext)
 }
 
-func loadBitmapFontFromFontsFS(name string, w, h int) (font, error) {
-	f, err := fontsFS.Open("fonts/" + name)
+// loadBitmapFont loads the CP737 bitmap font. The 8x8 cell size is a RIPscrip
+// convention: the file is a raw glyph dump with no header to describe it.
+func loadBitmapFont() (font, error) {
+	f, err := bitmapFS.Open("fonts/cp737.f08")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to load font cp737.f08: %w", err)
 	}
 	defer f.Close()
-	return loadBitmapFontReader(f, w, h)
-}
-
-func loadBGIFontFromFontsFS(name string) (font, error) {
-	f, err := fontsFS.Open("fonts/" + name)
-	if err != nil {
-		return nil, fmt.Errorf("failed to load font %s: %w", name, err)
-	}
-	defer f.Close()
-	fnt, err := bgifont.Load(f)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse font %s: %w", name, err)
-	}
-	return bgiFont{fnt}, nil
+	return loadBitmapFontReader(f, 8, 8)
 }
 
 type bgiFont struct {

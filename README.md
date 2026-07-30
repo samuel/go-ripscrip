@@ -85,8 +85,9 @@ Flags:
 ## Packages
 
 - `ripscrip` — parser, renderer, writer, fonts, palettes, and fill patterns
-- `bgifont` — reader for Borland `.CHR` stroke fonts, used for RIPscrip's
+- `bgifont` — reader for Borland `.chr` stroke fonts, used for RIPscrip's
   vector text
+- `bgifont/stockfonts` — the ten stock Borland stroke fonts as embedded data
 
 ## Development
 

@@ -213,10 +213,11 @@ func (rc *rasterContext) DrawEllipse(xc, yc, rx, ry int) {
 	rc.DrawEllipticalArc(xc, yc, rx, ry, 0, 360)
 }
 
+// DrawEllipticalArc draws the section of an ellipse between two angles. A zero
+// length arc, where the two angles are equal, plots the single point at that
+// angle rather than nothing: the angle test in symmetryScan is inclusive at both
+// ends, which is what BGI does and what real RIP files rely on.
 func (rc *rasterContext) DrawEllipticalArc(x, y, rx, ry, startAngle, endAngle int) {
-	if startAngle == endAngle {
-		return
-	}
 	rows := rc.newScanRows()
 	if startAngle > endAngle {
 		rc.scanEllipse(x, y, 0, endAngle, rx, ry, rows)
