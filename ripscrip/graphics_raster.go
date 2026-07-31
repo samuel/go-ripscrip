@@ -41,12 +41,12 @@ func newRasterContext(width, height int, aspect float64, palette color.Palette) 
 		w:           width,
 		h:           height,
 		viewport:    image.Rect(0, 0, width, height),
-		fgColor:     15,
+		fgColor:     7,
 		bgColor:     0,
 		fillColor:   15,
 		lineWidth:   1,
 		linePattern: linePatterns[0],
-		// fillPatterns[0] fills with the background colour, so a fill before any
+		// fillPatterns[0] fills with the background color, so a fill before any
 		// RIP_FILL_STYLE draws nothing visible. That is deliberate, and not what
 		// BGI does — PabloDraw's canvas defaults to solid. It is what the renderer
 		// that produced the golden images does: switching this to solid changes
@@ -637,18 +637,36 @@ func (rc *rasterContext) DrawRoundedRectangle(x, y, width, height, r float64) {
 	panic("TODO")
 }
 
+// DrawText draws at the current position, for RIP_TEXT. Stroke glyphs are drawn
+// with the current line style: at thickness 3 the reference lays down 1336 ink
+// pixels for the same string where a thin one lays 455, and a dashed style dashes
+// the strokes. testdata/no-l.rip depends on it.
 func (rc *rasterContext) DrawText(s string) {
-	rc.DrawTextXY(rc.curX, rc.curY, s)
+	rc.drawText(rc.curX, rc.curY, s, true)
 }
 
+// DrawTextXY draws at an explicit position, for RIP_TEXT_XY. Unlike DrawText
+// this ignores the line style and always draws thin, solid glyphs. The asymmetry
+// is PabloDraw's, measured with the same string drawn both ways under a thick
+// line style, and it is load bearing: applying the line style here as well
+// thickens the labels in sixteen corpus files that the reference draws thin.
 func (rc *rasterContext) DrawTextXY(x, y int, s string) {
+	rc.drawText(x, y, s, false)
+}
+
+// drawText renders s with the current font. useLineStyle selects whether the
+// stroke fonts pick up the current line width and pattern; the bitmap font sets
+// pixels directly and is unaffected either way.
+func (rc *rasterContext) drawText(x, y int, s string, useLineStyle bool) {
 	if s == "" {
 		return
 	}
 	oldLineWidth := rc.lineWidth
-	rc.lineWidth = 1
 	oldLinePattern := rc.linePattern
-	rc.linePattern = linePatterns[0]
+	if !useLineStyle {
+		rc.lineWidth = 1
+		rc.linePattern = linePatterns[0]
+	}
 
 	font := fonts[rc.font]
 	_, textHeight := font.TextSize(s, rc.charSize, rc.textDirection == TextDirectionVertical)

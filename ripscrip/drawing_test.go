@@ -50,7 +50,7 @@ func TestDrawArcAspectRatio(t *testing.T) {
 // TestDrawTextRawBytes checks that text is drawn as raw code page bytes. Decoding
 // it as UTF-8 collapsed the whole upper half of the code page onto one glyph.
 func TestDrawTextRawBytes(t *testing.T) {
-	// Set pixel counts of the CP737 8x8 bitmap glyphs.
+	// Set pixel counts of the CP437 8x8 bitmap glyphs.
 	tests := []struct {
 		char byte
 		want int

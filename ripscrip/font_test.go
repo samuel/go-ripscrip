@@ -13,7 +13,7 @@ func TestFontOrder(t *testing.T) {
 		t.Fatalf("loaded %d fonts, expected %d", len(fonts), len(want)+1)
 	}
 	if _, ok := fonts[0].(*bitmapFont); !ok {
-		t.Errorf("font 0 is %T, expected the CP737 bitmap font", fonts[0])
+		t.Errorf("font 0 is %T, expected the CP437 bitmap font", fonts[0])
 	}
 	for i, name := range want {
 		f, ok := fonts[i+1].(bgiFont)

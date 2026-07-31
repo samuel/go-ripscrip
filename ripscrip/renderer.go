@@ -105,6 +105,33 @@ func (r *Renderer) reset() {
 	r.gc = newRasterContext(EGAWidth, EGAHeight, 0, append([]color.Color(nil), defaultPalette[:]...))
 }
 
+// resetWindows implements RIP_RESET_WINDOWS. It restores the default palette,
+// clears the screen and the clipboard, and returns the graphics window to full
+// screen.
+//
+// Most of the drawing state survives — line thickness, fill style, font, write
+// mode. The spec describes this command in terms of the windows, the palette and
+// the clipboard only, and PabloDraw keeps that state too: a line drawn after
+// "!|=00000003|*" is still three pixels thick there. Rebuilding the whole context
+// here instead loses that, which is what made testdata/prelog.rip draw a thin
+// border where the reference draws a thick one.
+//
+// The line pattern is the exception: PabloDraw does reset it to solid, measured
+// by drawing the same dashed line either side of the command. It keeps the
+// thickness while dropping the pattern, which is incoherent as a reading of the
+// spec but is what testdata/prelog.rip depends on — it sets a dashed style,
+// resets, and then draws a frame whose outlines are solid in the reference.
+// See DIVERGENCES.md.
+func (r *Renderer) resetWindows() {
+	r.clipboard = nil
+	for i, c := range defaultPalette {
+		r.gc.SetPaletteColor(byte(i), c)
+	}
+	r.gc.SetViewport(image.Rect(0, 0, EGAWidth, EGAHeight))
+	r.gc.Clear(r.gc.BGColor())
+	r.gc.SetLinePattern(linePatterns[0])
+}
+
 func (r *Renderer) ExecuteCommand(cmd Command) error {
 	switch cmd := cmd.(type) {
 	case *NoMore:
@@ -121,7 +148,7 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		// erased.  A system One might use this function before entering a text  > v1.54
 		// only mode that does not support RIP commands.  This command will also
 		// restore the default 16-color RIP palette (see RIP_SET_PALETTE below).
-		r.reset()
+		r.resetWindows()
 	case *Viewport:
 		if r.opts.viewport {
 			if cmd.X0 == 0 && cmd.Y0 == 0 && cmd.X1 == 0 && cmd.Y1 == 0 {

@@ -12,10 +12,9 @@ import (
 )
 
 // The stroke fonts come from stockfonts, which owns the only copy. This embed is
-// just for the bitmap font, which is RIPscrip's own: naming the file rather than
-// globbing the directory keeps a stray file from being picked up as a font.
+// just for the bitmap font, which is a raw 256x8 dump of the IBM PC ROM font.
 //
-//go:embed fonts/cp737.f08
+//go:embed fonts/cp437.f08
 var bitmapFS embed.FS
 
 type fontDrawer interface {
@@ -88,14 +87,14 @@ func (bf *bitmapFont) TextSize(s string, size int, vertical bool) (width, height
 	return width, height
 }
 
-// fontTable is the RIPscrip font numbering: index 0 is the CP737 8x8 bitmap font
+// fontTable is the RIPscrip font numbering: index 0 is the CP437 8x8 bitmap font
 // and 1-10 are the Borland stroke fonts. Do not reorder or insert — the index is
 // wire visible, chosen by the RIP_FONT_STYLE command.
 var fontTable = []struct {
 	name string
 	load func() (font, error)
 }{
-	{name: "cp737.f08", load: loadBitmapFont},
+	{name: "cp437.f08", load: loadBitmapFont},
 	{name: "trip.chr", load: loadStockFont("trip.chr")},
 	{name: "litt.chr", load: loadStockFont("litt.chr")},
 	{name: "sans.chr", load: loadStockFont("sans.chr")},
@@ -136,12 +135,12 @@ func loadStockFont(name string) func() (font, error) {
 	}
 }
 
-// loadBitmapFont loads the CP737 bitmap font. The 8x8 cell size is a RIPscrip
+// loadBitmapFont loads the CP437 bitmap font. The 8x8 cell size is a RIPscrip
 // convention: the file is a raw glyph dump with no header to describe it.
 func loadBitmapFont() (font, error) {
-	f, err := bitmapFS.Open("fonts/cp737.f08")
+	f, err := bitmapFS.Open("fonts/cp437.f08")
 	if err != nil {
-		return nil, fmt.Errorf("failed to load font cp737.f08: %w", err)
+		return nil, fmt.Errorf("failed to load font cp437.f08: %w", err)
 	}
 	defer f.Close()
 	return loadBitmapFontReader(f, 8, 8)

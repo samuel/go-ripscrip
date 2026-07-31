@@ -9,10 +9,8 @@ import (
 	"time"
 )
 
-// FuzzRender checks that no input makes the renderer panic or hang. Every item in
-// phase 1 of the improvement plan was this class of bug: a truncated or corrupt
-// file that ran off the end of a slice, indexed a palette out of range, or looped
-// forever. Malformed input must come back as an error.
+// FuzzRender checks that no input makes the renderer panic or hang.
+// Malformed input must come back as an error.
 func FuzzRender(f *testing.F) {
 	// Seed with the corpus, so the fuzzer starts from input that reaches deep
 	// into the renderer rather than having to discover the syntax.
@@ -37,7 +35,7 @@ func FuzzRender(f *testing.F) {
 			f.Add(b)
 		}
 	}
-	// The phase 1 reproducers, so a regression is caught even without fuzzing.
+	// Reproducers so a regression is caught even without fuzzing.
 	for _, s := range []string{
 		"!|", "!|L01", "!|C0", "!|P0", "!|P02000", "!|aZZZZ", "!|YZZ0004000",
 		"!|Z0000BBBBCCCC444400", "!|Q" + strings.Repeat("ZZ", 16), "!|v00000000",

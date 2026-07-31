@@ -76,7 +76,7 @@ func TestParserProgressAfterError(t *testing.T) {
 	}
 }
 
-// TestOutOfRangeDrawingStateClamps checks the phase 3.5 policy: out-of-range
+// TestOutOfRangeDrawingStateClamps checks that out-of-range
 // drawing state is clamped, and only unparseable input is an error.
 func TestOutOfRangeDrawingStateClamps(t *testing.T) {
 	tests := []struct {

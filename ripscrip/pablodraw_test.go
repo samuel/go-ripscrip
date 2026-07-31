@@ -28,20 +28,14 @@ var pabloDivergences = []divergence{
 	{"testdata/ghost.rip", "EraseWindow: PabloDraw clears the whole screen, we ignore it"},
 	{"testdata/fiero.rip", "line thickness 0: PabloDraw draws nothing, we treat it as 1"},
 
+	{"testdata/leaves.rip", "short W0 write mode: we consume one digit, PabloDraw two"},
+
 	// Won't fix: the vertex sits exactly on .5 and the last bit of .NET's
 	// Math.Exp/Math.Log decides it. No rounding rule reproduces PabloDraw's
-	// choices — ties-to-even matches these two but drops parity from 82 to 49.
+	// choices — ties-to-even matches these three but drops parity from 82 to 49.
 	{"testdata/garfield.rip", "Bezier vertex tie at y=114.5"},
 	{"testdata/soccer.rip", "Bezier vertex tie at x=118.5"},
-
-	// Unresolved: PabloDraw is probably right. Each needs its own diagnosis.
-	{"testdata/leaves.rip", "PutImage, probably downstream of another primitive"},
-	{"testdata/prelog.rip", "we draw nothing where PabloDraw draws; stroke font 7"},
-	{"testdata/postrip.rip", "FilledPolygon edges"},
-	{"testdata/no-l.rip", "flood fill extent"},
-	{"testdata/capitol.rip", "FilledPolygon edges"},
-	{"testdata/posada.rip", "flood fill extent"},
-	{"testdata/flight.rip", "one pixel at an exact Bezier vertex, not a tie"},
+	{"testdata/flight.rip", "Bezier vertex tie at x=598.5"},
 }
 
 // pabloDrawBinary finds PabloDraw, preferring $PABLODRAW.
@@ -49,9 +43,9 @@ func pabloDrawBinary() string {
 	if p := os.Getenv("PABLODRAW"); p != "" {
 		return p
 	}
-	p := filepath.Join("/Applications", "PabloDraw.app", "Contents", "MacOS", "PabloDraw")
-	if _, err := os.Stat(p); err != nil {
-		return ""
+	p := "/Applications/PabloDraw.app/Contents/MacOS/PabloDraw"
+	if _, err := os.Stat(p); err == nil {
+		return p
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
