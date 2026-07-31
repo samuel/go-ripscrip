@@ -6,8 +6,11 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math/bits"
+	"path/filepath"
+	"strings"
 )
 
 // ErrNoMore is returned when executing a "No More" command.
@@ -37,6 +40,7 @@ func clampIndex(what string, v, n int) int {
 // options holds the renderer settings set by Option values.
 type options struct {
 	viewport bool
+	iconFS   fs.FS
 }
 
 // An Option configures a Renderer.
@@ -50,6 +54,20 @@ type Option func(*options)
 func WithViewport(enabled bool) Option {
 	return func(o *options) {
 		o.viewport = enabled
+	}
+}
+
+// WithIconFS supplies the .ICN files that RIP_LOAD_ICON draws. RIPscrip icons
+// live outside the scene, on the terminal's own disk, so there is nothing for the
+// renderer to read them from unless the caller says where.
+//
+// Without this option RIP_LOAD_ICON is parsed and draws nothing, which is what
+// PabloDraw does, so the default output is unchanged. Names are resolved in the
+// root of fsys, case-insensitively, and a name with a path separator in it is
+// rejected: the spec allows neither sub-directories nor paths.
+func WithIconFS(fsys fs.FS) Option {
+	return func(o *options) {
+		o.iconFS = fsys
 	}
 }
 
@@ -136,6 +154,8 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	switch cmd := cmd.(type) {
 	case *NoMore:
 		return ErrNoMore
+	case *UnknownCommand:
+		slog.Warn("ripscrip: skipping unknown command", "level", cmd.Level, "cmd", string(cmd.Cmd), "raw", cmd.Raw)
 	case *RawText:
 	case *Sauce:
 	case *TextVariable:
@@ -257,6 +277,8 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
 	case *PieSlice:
 		r.gc.DrawPieSlice(cmd.X, cmd.Y, cmd.StartAngle, cmd.EndAngle, cmd.Radius)
+	case *OvalPieSlice:
+		r.gc.DrawOvalPieSlice(cmd.X, cmd.Y, cmd.StartAngle, cmd.EndAngle, cmd.XRadius, cmd.YRadius)
 	case *Pixel:
 		r.gc.SetPixel(cmd.X, cmd.Y)
 	case *Polygon:
@@ -276,6 +298,8 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		} else {
 			r.gc.DrawImage(cmd.X, cmd.Y, r.clipboard, cmd.Mode)
 		}
+	case *LoadIcon:
+		r.loadIcon(cmd)
 
 	// Buttons
 
@@ -289,8 +313,89 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	case *TextWindow:
 	case *EraseWindow:
 	case *Query:
+	// Text window commands. This renderer draws graphics only: there is no text
+	// cursor for these to move, and no text window contents for them to scroll
+	// or erase.
+	case *GotoXY:
+	case *Home:
+	case *EraseEOL:
+	case *CopyRegion:
+	// Commands that need something outside the file, which a renderer handed a
+	// single io.Reader does not have. Registered so they parse and are skipped
+	// rather than aborting the scene; see the doc comments in spec.go.
+	case *WriteIcon:
+	case *Define:
+	case *FileQuery:
+	case *ReadScene:
 	default:
 		return fmt.Errorf("unhandled command %#+v", cmd)
 	}
 	return nil
+}
+
+// loadIcon draws the icon named by a RIP_LOAD_ICON command, and captures it to
+// the clipboard when the command asks for that.
+//
+// A missing or unreadable icon is logged and draws nothing. The spec says the
+// terminal should put a box on screen saying the icon could not be loaded, but
+// that box is a terminal's way of telling its user something is wrong, and this
+// package has a log for that. Drawing nothing also keeps a scene that references
+// icons we don't have identical to PabloDraw's rendering of it.
+func (r *Renderer) loadIcon(cmd *LoadIcon) {
+	if r.opts.iconFS == nil {
+		slog.Warn("ripscrip: LoadIcon without an icon FS, drawing nothing",
+			"filename", cmd.Filename, "hint", "pass WithIconFS to draw icons")
+		return
+	}
+	name, err := resolveIcon(r.opts.iconFS, cmd.Filename)
+	if err != nil {
+		slog.Warn("ripscrip: LoadIcon could not find the icon", "filename", cmd.Filename, "error", err)
+		return
+	}
+	data, err := fs.ReadFile(r.opts.iconFS, name)
+	if err != nil {
+		slog.Warn("ripscrip: LoadIcon could not read the icon", "filename", name, "error", err)
+		return
+	}
+	icon, err := decodeIcon(data)
+	if err != nil {
+		slog.Warn("ripscrip: LoadIcon could not decode the icon", "filename", name, "error", err)
+		return
+	}
+	r.gc.DrawImage(cmd.X, cmd.Y, icon, cmd.Mode)
+	if cmd.Clipboard == 1 {
+		r.clipboard = icon
+	}
+}
+
+// resolveIcon maps an icon name from a RIP file to a name in fsys.
+//
+// Two things make this more than an fs.Open. The spec says the .ICN extension is
+// appended when the name has none, so "button" and "button.icn" are the same
+// icon. And the case in the file rarely matches the case on disk — RIP files were
+// written on DOS, where it didn't matter, so a scene says "button.icn" while the
+// icon that shipped with it is BUTTON.ICN. Opening by exact name would work on a
+// case-insensitive filesystem and fail on Linux, which is the trap the fixture
+// loading in the tests already guards against.
+func resolveIcon(fsys fs.FS, name string) (string, error) {
+	if name == "" {
+		return "", errors.New("empty icon name")
+	}
+	// The spec: "must not contain any sub-directory or path information".
+	if strings.ContainsAny(name, `/\:`) {
+		return "", fmt.Errorf("icon name %q contains path information", name)
+	}
+	if filepath.Ext(name) == "" {
+		name += ".icn"
+	}
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return "", err
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.EqualFold(e.Name(), name) {
+			return e.Name(), nil
+		}
+	}
+	return "", fs.ErrNotExist
 }

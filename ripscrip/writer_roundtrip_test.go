@@ -53,6 +53,7 @@ func TestWriterRoundTrip(t *testing.T) {
 		{"empty slice", &PolyLine{Points: []Point{}}},
 		{"no fields", &NoMore{}},
 		{"mixed", &LineStyle{OffDraw: 0, Style: 4, UserPat: 0xF0F0, Thick: 3}},
+		{"trailing string", &LoadIcon{X: 10, Y: 20, Mode: WriteModeXOR, Clipboard: 1, Res: 36, Filename: "button.icn"}},
 		{"font style", &FontStyle{Font: 2, Direction: TextDirectionVertical, Size: 4}},
 	}
 	for _, tc := range tests {

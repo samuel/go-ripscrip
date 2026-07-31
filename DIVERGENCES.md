@@ -1,0 +1,106 @@
+# Differences from PabloDraw
+
+This renderer is a port of [PabloDraw](https://github.com/cwensley/pablodraw)'s
+BGI canvas, and PabloDraw is the closest thing to a reference implementation
+available — the golden images in `testdata/*.png` are its output. Where the two
+disagree, this file records which is right and why.
+
+Reproduce the comparison with PabloDraw installed:
+
+```bash
+go test ./ripscrip/ -run TestPabloDrawParity -v
+```
+
+The test skips when PabloDraw isn't found; set `$PABLODRAW` to point at it.
+Conversion is `PabloDraw --convert x.rip --out x.png`, which emits 640x350 RGB —
+the same geometry this package renders. Comparison uses the golden tests'
+tolerance of 10 per channel, which absorbs the palette difference: PabloDraw
+scales the EGA palette by 4 (0/84/168/252) where this package uses 255/3
+(0/85/170/255).
+
+**Current state: 88 of 97 corpus files match pixel-for-pixel.**
+
+## Deliberate divergences
+
+These are listed in `pabloDivergences` in `ripscrip/pablodraw_test.go`, which
+fails if one of them starts matching — a divergence that quietly disappears means
+the reasoning below no longer holds.
+
+### RIP_ERASE_WINDOW — PabloDraw is wrong
+
+*Affects `11fv.rip`, `perseid.rip`, `vote.rip`, `ghost.rip`.*
+
+PabloDraw clears the entire screen. `11fv.rip` ends up a blank teal rectangle
+where this renderer draws the full "FREEVIEW 1.1!" title screen.
+
+The 1.54 spec (`docs/ripsc154/ripscrip.txt`, RIP_ERASE_WINDOW) says the command
+"Clears Text Window to current background color", that it is ignored when no text
+window is active, and that it clears the graphics window only where the two
+overlap. In `11fv.rip` the text window is character rows 39-40 — a two-row strip —
+so clearing the whole screen is not a defensible reading.
+
+This renderer ignores the command. Strictly it should clear the text-window rows;
+ignoring it is closer to correct than clearing everything, and no corpus file
+appears to depend on the strip being cleared.
+
+### Line thickness 0 — deliberate leniency
+
+*Affects `fiero.rip`.*
+
+`fiero.rip` sets line thickness 0 and then draws its outlines. PabloDraw draws
+nothing for such lines, producing a near-blank gray canvas. This renderer clamps
+thickness to 1 (`SetLineWidth`) and draws the car the file's author clearly
+intended.
+
+The RIP spec only defines thickness 1 and 3, so 0 is invalid input rather than a
+documented "draw nothing". Rendering the artwork is the more useful reading of a
+malformed file.
+
+### The short `W0` write mode — we are lenient, PabloDraw is not
+
+*Affects `leaves.rip`.*
+
+`RIP_WRITE_MODE` takes a two digit MegaNum, but files in the wild write `|W0|`
+with one. This parser special cases it and consumes just `W0`, leaving the next
+command intact. PabloDraw reads two characters — `0|` — and so swallows part of
+whatever follows. In `leaves.rip` the text is `|W0|c00|`, so PabloDraw loses the
+`c00` color command and draws the rest of the file in the wrong color: 15094
+pixels.
+
+Confirmed in isolation: `!|*|W0|c0F|L05050A0A` draws its line gray in PabloDraw
+and white here, while `!|*|W00|c0F|L05050A0A` draws white in both. Our reading is
+the one the file's author meant.
+
+## Known differences, not yet resolved
+
+### Bezier vertex ties are not reproducible
+
+*`garfield.rip` 2 pixels, `soccer.rip` 1, `flight.rip` 1.*
+
+These differ where a Bezier vertex lands on exactly `.5`: garfield's curve gives
+y = 114.5 at v=35/50, soccer's x = 118.5 at v=24/48, flight's x = 598.5 at
+v=35/50. This renderer rounds ties away from zero and takes 115/119/599;
+PabloDraw takes 114/118/598.
+
+No single rounding rule explains it. Rounding ties to even reproduces all three,
+and was measured across the corpus: it **drops parity from 82 to 49**, because
+other curves — `basic_bezier_100`, whose vertex at x = 514.5 PabloDraw rounds
+*up* — need the opposite. Both formulas (the `exp`/`log` form the code uses, and
+the exact polynomial) produce exactly 114.5, 598.5 and 514.5 in Go, so the values
+PabloDraw rounds must differ in the last bit: .NET's `Math.Exp`/`Math.Log` are not
+bit-identical to Go's, and these vertices sit exactly on the boundary where an ulp
+decides the pixel.
+
+Matching would mean reproducing .NET's libm. The visible cost is 4 pixels across
+three files, so the tie is documented rather than chased.
+
+One consequence: `testdata/garfield.png` has two pixels hand-corrected away from
+PabloDraw's output so the golden test matches this renderer.
+
+`flight.rip` is worth a note because it was previously filed as something else.
+Its differing pixel, (597,79), is *not* a vertex — the vertices either side of it
+are at x = 596 and x = 598.5 — so checking that pixel's own coordinates for a tie
+finds nothing. The tie is in the vertex that follows it, and it moves where the
+connecting segment steps down a row. Drawing the two candidate segments in
+PabloDraw settles it: `(596,78)→(598,79)` reproduces its pixels exactly and
+`(596,78)→(599,79)` reproduces ours.

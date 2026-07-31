@@ -47,6 +47,33 @@ func TestDrawArcAspectRatio(t *testing.T) {
 	}
 }
 
+// TestDrawOvalPieSlice checks that RIP_OVAL_PIE_SLICE takes both radii from the
+// command while RIP_PIE_SLICE derives the y radius from the aspect ratio, which is
+// the only difference between the two and the whole point of having both.
+//
+// Both were verified pixel-for-pixel against PabloDraw over eight angle sweeps,
+// both thicknesses and eight fill patterns; these assertions are the part of that
+// which can run without the binary installed.
+func TestDrawOvalPieSlice(t *testing.T) {
+	// An oval slice with rx == ry is a circle on a square canvas, so it must be
+	// wider than the circular slice of the same radius, which squashes y by 0.772.
+	// Both sweep 0-360; the oval takes rx 50 and ry 50, the circle radius 50.
+	oval := renderPixelCount(t, "!|i2S2S00A01E1E")
+	circle := renderPixelCount(t, "!|I2S2S00A01E")
+	if oval <= circle {
+		t.Errorf("oval pie slice drew %d px, circular %d px; the unsquashed one should be larger", oval, circle)
+	}
+	// Giving the oval the aspect-corrected radius the circular one computes
+	// (round(50 * 0.772) = 39) must reproduce it exactly.
+	if same := renderPixelCount(t, "!|i2S2S00A01E13"); same != circle {
+		t.Errorf("oval pie slice with the aspect-corrected radius drew %d px, circular drew %d px", same, circle)
+	}
+	// A quarter sweep is a wedge, so smaller than the whole ellipse.
+	if quarter := renderPixelCount(t, "!|i2S2S002I1E1E"); quarter >= oval {
+		t.Errorf("quarter oval pie slice drew %d px, full %d px; the quarter should be smaller", quarter, oval)
+	}
+}
+
 // TestDrawTextRawBytes checks that text is drawn as raw code page bytes. Decoding
 // it as UTF-8 collapsed the whole upper half of the code page onto one glyph.
 func TestDrawTextRawBytes(t *testing.T) {

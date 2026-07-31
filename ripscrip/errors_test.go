@@ -76,6 +76,96 @@ func TestParserProgressAfterError(t *testing.T) {
 	}
 }
 
+// parseAll reads every command from in, failing on the first error.
+func parseAll(t *testing.T, in string) []Command {
+	t.Helper()
+	p := NewParser(strings.NewReader(in))
+	var cmds []Command
+	for p.Next() {
+		cmd, err := p.Command()
+		if err != nil {
+			t.Fatalf("parsing %q: %s", in, err)
+		}
+		cmds = append(cmds, cmd)
+	}
+	if err := p.Err(); err != nil {
+		t.Fatalf("parsing %q: %s", in, err)
+	}
+	return cmds
+}
+
+// TestUnknownCommandSkipped checks that a command outside the table is reported
+// and skipped rather than aborting the render. RIPscrip 2.0 defines commands this
+// package doesn't implement, and a file using one should still draw the rest of
+// itself, which is also what PabloDraw does.
+func TestUnknownCommandSkipped(t *testing.T) {
+	// Level 1 'Q' is not in the table. The text command after it must survive.
+	cmds := parseAll(t, "!|1Q0000|@0505ok")
+	if len(cmds) != 2 {
+		t.Fatalf("got %d commands, expected 2: %+v", len(cmds), cmds)
+	}
+	unk, ok := cmds[0].(*UnknownCommand)
+	if !ok {
+		t.Fatalf("first command is %T, expected *UnknownCommand", cmds[0])
+	}
+	if unk.Level != 1 || unk.Cmd != 'Q' || unk.Raw != "1Q0000" {
+		t.Errorf("got %+v, expected level 1 cmd Q raw \"1Q0000\"", unk)
+	}
+	if txt, ok := cmds[1].(*TextXY); !ok || txt.Text != "ok" {
+		t.Errorf("second command is %+v, expected the text \"ok\"", cmds[1])
+	}
+
+	// End to end: the scene renders, and the text after the unknown command is
+	// drawn rather than lost.
+	withUnknown := renderPixelCount(t, "!|1Q0000|@0505ok")
+	if plain := renderPixelCount(t, "!|@0505ok"); withUnknown != plain {
+		t.Errorf("with an unknown command %d px were drawn, without it %d", withUnknown, plain)
+	}
+}
+
+// TestUnknownCommandEscapedPipe checks where the skip stops. Commands are
+// separated by '|', but a text argument holds a literal one as "\|", so scanning
+// for a raw '|' would end the skip inside the unknown command and try to parse the
+// rest of its arguments as a command of their own.
+func TestUnknownCommandEscapedPipe(t *testing.T) {
+	cmds := parseAll(t, `!|1Q00\|00|@0505ok`)
+	if len(cmds) != 2 {
+		t.Fatalf("got %d commands, expected 2: %+v", len(cmds), cmds)
+	}
+	if unk, ok := cmds[0].(*UnknownCommand); !ok {
+		t.Fatalf("first command is %T, expected *UnknownCommand", cmds[0])
+	} else if unk.Raw != `1Q00\|00` {
+		t.Errorf("skipped %q, expected the whole command %q", unk.Raw, `1Q00\|00`)
+	}
+	if txt, ok := cmds[1].(*TextXY); !ok || txt.Text != "ok" {
+		t.Errorf("second command is %+v, expected the text \"ok\"", cmds[1])
+	}
+}
+
+// TestUnknownCommandAtEndOfLine checks the skip when there is no next command to
+// resync to, on the line or in the file.
+func TestUnknownCommandAtEndOfLine(t *testing.T) {
+	cmds := parseAll(t, "!|@0505ok|1Q0000")
+	if len(cmds) != 2 {
+		t.Fatalf("got %d commands, expected 2: %+v", len(cmds), cmds)
+	}
+	if _, ok := cmds[1].(*UnknownCommand); !ok {
+		t.Errorf("last command is %T, expected *UnknownCommand", cmds[1])
+	}
+}
+
+// TestMalformedKnownCommandStillErrors checks that skipping unknown commands did
+// not soften the contract for a known one: bad arguments are still an error, which
+// is what testdata/bad/motion.rip and testdata/bad/stpats95.rip rely on.
+func TestMalformedKnownCommandStillErrors(t *testing.T) {
+	if _, err := Render(strings.NewReader("!|L01")); err == nil {
+		t.Error("a truncated known command rendered successfully, expected an error")
+	}
+	if _, err := Render(strings.NewReader("!|c6|")); err == nil {
+		t.Error("a known command with a bad MegaNum rendered successfully, expected an error")
+	}
+}
+
 // TestOutOfRangeDrawingStateClamps checks that out-of-range
 // drawing state is clamped, and only unparseable input is an error.
 func TestOutOfRangeDrawingStateClamps(t *testing.T) {

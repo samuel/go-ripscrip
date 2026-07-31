@@ -60,3 +60,36 @@ func FuzzRender(f *testing.F) {
 		}
 	})
 }
+
+// FuzzDecodeIcon checks the .ICN decoder against arbitrary bytes.
+//
+// It needs its own entry point because FuzzRender can't reach it: icons arrive
+// through the caller's fs.FS rather than through the .rip stream, so no mutation
+// of a RIP file will ever produce icon data. The header is four bytes and declares
+// the dimensions, which makes a bad length or a huge allocation the obvious risk.
+func FuzzDecodeIcon(f *testing.F) {
+	f.Add(specIcon)
+	f.Add(specIcon[:4])
+	f.Add([]byte{0xFF, 0xFF, 0xFF, 0xFF}) // the largest size the header can claim
+	f.Add([]byte{0x00, 0x00, 0x00, 0x00, 0x80, 0x40, 0x20, 0x10})
+	f.Add([]byte{})
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		im, err := decodeIcon(data)
+		if err != nil {
+			return
+		}
+		// A decoded icon has to be usable: DrawImage indexes it directly, and
+		// every pixel has to be a valid palette index.
+		b := im.Bounds()
+		if b.Dx() <= 0 || b.Dy() <= 0 {
+			t.Fatalf("decoded an empty %v icon from %d bytes", b, len(data))
+		}
+		for i, px := range im.Pix {
+			if int(px) >= len(im.Palette) {
+				t.Fatalf("pixel %d is index %d, outside the %d color palette", i, px, len(im.Palette))
+			}
+		}
+		newRasterContext(EGAWidth, EGAHeight, 0, nil).DrawImage(0, 0, im, WriteModeNormal)
+	})
+}

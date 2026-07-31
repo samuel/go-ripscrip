@@ -25,38 +25,41 @@ func TestCommandFlags(t *testing.T) {
 	}{
 		{flag: "DrawColor", get: func(c *commandInfo) bool { return c.usesDrawColor }, want: []string{
 			"RIP_ARC", "RIP_BEZIER", "RIP_CIRCLE", "RIP_COLOR", "RIP_FILLED_OVAL", "RIP_FILLED_POLYGON",
-			"RIP_LINE", "RIP_ONE_PALETTE", "RIP_OVAL", "RIP_OVAL_ARC", "RIP_PIE_SLICE", "RIP_PIXEL",
-			"RIP_POLYGON", "RIP_POLYLINE", "RIP_RECTANGLE", "RIP_REGION_TEXT", "RIP_SET_PALETTE",
-			"RIP_TEXT", "RIP_TEXT_XY",
+			"RIP_LINE", "RIP_ONE_PALETTE", "RIP_OVAL", "RIP_OVAL_ARC", "RIP_OVAL_PIE_SLICE",
+			"RIP_PIE_SLICE", "RIP_PIXEL", "RIP_POLYGON", "RIP_POLYLINE", "RIP_READ_SCENE",
+			"RIP_RECTANGLE", "RIP_REGION_TEXT", "RIP_SET_PALETTE", "RIP_TEXT", "RIP_TEXT_XY",
 		}},
 		{flag: "LinePattern", get: func(c *commandInfo) bool { return c.usesLinePattern }, want: []string{
 			"RIP_BEZIER", "RIP_FILLED_POLYGON", "RIP_LINE", "RIP_LINE_STYLE", "RIP_POLYGON",
-			"RIP_POLYLINE", "RIP_RECTANGLE",
+			"RIP_POLYLINE", "RIP_READ_SCENE", "RIP_RECTANGLE",
 		}},
 		{flag: "LineThick", get: func(c *commandInfo) bool { return c.usesLineThick }, want: []string{
 			"RIP_ARC", "RIP_BEZIER", "RIP_CIRCLE", "RIP_FILLED_OVAL", "RIP_FILLED_POLYGON", "RIP_LINE",
-			"RIP_LINE_STYLE", "RIP_OVAL", "RIP_OVAL_ARC", "RIP_PIE_SLICE", "RIP_POLYGON",
-			"RIP_POLYLINE", "RIP_RECTANGLE",
+			"RIP_LINE_STYLE", "RIP_OVAL", "RIP_OVAL_ARC", "RIP_OVAL_PIE_SLICE", "RIP_PIE_SLICE",
+			"RIP_POLYGON", "RIP_POLYLINE", "RIP_READ_SCENE", "RIP_RECTANGLE",
 		}},
 		{flag: "FillColor", get: func(c *commandInfo) bool { return c.usesFillColor }, want: []string{
 			"RIP_BAR", "RIP_FILL", "RIP_FILLED_OVAL", "RIP_FILLED_POLYGON", "RIP_FILL_PATTERN",
-			"RIP_FILL_STYLE", "RIP_PIE_SLICE",
+			"RIP_FILL_STYLE", "RIP_OVAL_PIE_SLICE", "RIP_PIE_SLICE", "RIP_READ_SCENE",
 		}},
 		{flag: "FillPattern", get: func(c *commandInfo) bool { return c.usesFillPattern }, want: []string{
 			"RIP_BAR", "RIP_FILL", "RIP_FILLED_OVAL", "RIP_FILLED_POLYGON", "RIP_FILL_PATTERN",
-			"RIP_FILL_STYLE", "RIP_PIE_SLICE",
+			"RIP_FILL_STYLE", "RIP_OVAL_PIE_SLICE", "RIP_PIE_SLICE", "RIP_READ_SCENE",
 		}},
 		{flag: "WriteMode", get: func(c *commandInfo) bool { return c.usesWriteMode }, want: []string{
 			"RIP_BEZIER", "RIP_FILLED_POLYGON", "RIP_LINE", "RIP_POLYGON", "RIP_POLYLINE",
-			"RIP_RECTANGLE", "RIP_REGION_TEXT", "RIP_TEXT", "RIP_TEXT_XY", "RIP_WRITE_MODE",
+			"RIP_READ_SCENE", "RIP_RECTANGLE", "RIP_REGION_TEXT", "RIP_TEXT", "RIP_TEXT_XY",
+			"RIP_WRITE_MODE",
 		}},
 		{flag: "FontSizes", get: func(c *commandInfo) bool { return c.usesFontSizes }, want: []string{
-			"RIP_BUTTON", "RIP_FONT_STYLE", "RIP_REGION_TEXT", "RIP_TEXT", "RIP_TEXT_XY",
+			"RIP_BUTTON", "RIP_FONT_STYLE", "RIP_READ_SCENE", "RIP_REGION_TEXT", "RIP_TEXT",
+			"RIP_TEXT_XY",
 		}},
 		{flag: "Viewport", get: func(c *commandInfo) bool { return c.usesViewport }, want: []string{
 			"RIP_ARC", "RIP_BAR", "RIP_BEGIN_TEXT", "RIP_BEZIER", "RIP_BUTTON", "RIP_CIRCLE",
 			"RIP_END_TEXT", "RIP_FILL", "RIP_FILLED_OVAL", "RIP_FILLED_POLYGON", "RIP_GET_IMAGE",
-			"RIP_LINE", "RIP_MOUSE", "RIP_MOVE", "RIP_OVAL", "RIP_OVAL_ARC", "RIP_PIE_SLICE",
+			"RIP_LINE", "RIP_LOAD_ICON", "RIP_MOUSE", "RIP_MOVE", "RIP_OVAL", "RIP_OVAL_ARC",
+			"RIP_OVAL_PIE_SLICE", "RIP_PIE_SLICE",
 			"RIP_PIXEL", "RIP_POLYGON", "RIP_POLYLINE", "RIP_PUT_IMAGE", "RIP_RECTANGLE",
 			"RIP_REGION_TEXT", "RIP_TEXT", "RIP_TEXT_XY",
 		}},

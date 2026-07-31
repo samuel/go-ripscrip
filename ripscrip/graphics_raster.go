@@ -174,10 +174,22 @@ func bezier(v float64, n int) float64 {
 	panic(fmt.Sprintf("invalid value to bezier n=%d", n))
 }
 
+// DrawPieSlice draws a circular pie slice, for RIP_PIE_SLICE. Circular means
+// circular on screen, so the y radius carries the aspect correction, the same way
+// DrawCircle relates to DrawEllipse.
 func (rc *rasterContext) DrawPieSlice(cx, cy, startAngle, endAngle, radius int) {
-	rx := radius
-	ry := int(float64(radius) * rc.aspect)
+	rc.pieSlice(cx, cy, startAngle, endAngle, radius, int(float64(radius)*rc.aspect))
+}
 
+// DrawOvalPieSlice draws an elliptical pie slice, for RIP_OVAL_PIE_SLICE. Both
+// radii come from the command, with no aspect correction. The reference splits
+// these the same way: PabloDraw's PieSlice calls BGI.PieSlice with one radius and
+// its OvalPieSlice calls BGI.Sector with two.
+func (rc *rasterContext) DrawOvalPieSlice(cx, cy, startAngle, endAngle, rx, ry int) {
+	rc.pieSlice(cx, cy, startAngle, endAngle, rx, ry)
+}
+
+func (rc *rasterContext) pieSlice(cx, cy, startAngle, endAngle, rx, ry int) {
 	center := Point{cx, cy}
 	startPoint := center.Add(angleSize(startAngle, rx, ry))
 	endPoint := center.Add(angleSize(endAngle, rx, ry))

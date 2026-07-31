@@ -199,6 +199,12 @@ type PieSlice struct {
 	Radius               int `ripscrip:"2"`
 }
 
+type OvalPieSlice struct {
+	X, Y                 int `ripscrip:"2"` // TODO: XY size
+	StartAngle, EndAngle int `ripscrip:"2"`
+	XRadius, YRadius     int `ripscrip:"2"` // TODO: XY size
+}
+
 type Circle struct {
 	XCenter, YCenter int `ripscrip:"2"`
 	Radius           int `ripscrip:"2"`
@@ -347,6 +353,68 @@ type GetImage struct {
 	Res    int `ripscrip:"1"`
 }
 
+// LoadIcon reads an icon from the caller's icon FS and stamps it on screen. The
+// modes are RIP_PUT_IMAGE's; Clipboard 1 also captures it to the clipboard.
+type LoadIcon struct {
+	X, Y      int       `ripscrip:"2"`
+	Mode      WriteMode `ripscrip:"2"`
+	Clipboard int       `ripscrip:"1"`
+	Res       int       `ripscrip:"2"`
+	Filename  string    `ripscrip:"-1"`
+}
+
+// WriteIcon saves the clipboard to a file on the terminal's disk. Parsed and
+// ignored: a renderer has no business writing to the caller's filesystem.
+type WriteIcon struct {
+	Res      int    `ripscrip:"1"`
+	Filename string `ripscrip:"-1"`
+}
+
+// CopyRegion scrolls a region of the text window. Parsed and ignored, like the
+// rest of the text window commands.
+type CopyRegion struct {
+	X0, Y0   int `ripscrip:"2"`
+	X1, Y1   int `ripscrip:"2"`
+	Res      int `ripscrip:"2"`
+	DestLine int `ripscrip:"2"`
+}
+
+// GotoXY moves the text cursor. Parsed and ignored: this renderer has no text
+// window, so there is no cursor to move.
+type GotoXY struct {
+	X, Y int `ripscrip:"2"`
+}
+
+// Home moves the text cursor to the top left of the text window.
+type Home struct{}
+
+// EraseEOL clears the text window line from the cursor to the end of the line.
+type EraseEOL struct{}
+
+// Define declares a text variable. Parsed and ignored; RIP_TEXT_VARIABLE
+// substitution is not implemented either.
+type Define struct {
+	Flags int    `ripscrip:"3"`
+	Res   int    `ripscrip:"2"`
+	Text  string `ripscrip:"-1"`
+}
+
+// FileQuery asks the terminal whether a file exists. It only makes sense in a
+// live session with a host to answer to, so it is parsed and ignored.
+type FileQuery struct {
+	Mode     int    `ripscrip:"2"`
+	Res      int    `ripscrip:"4"`
+	Filename string `ripscrip:"-1"`
+}
+
+// ReadScene plays back another RIP file from the terminal's disk. Parsed and
+// ignored: nothing resolves the name, and a scene that could include arbitrary
+// files is not something to implement on the strength of the spec alone.
+type ReadScene struct {
+	Res      int    `ripscrip:"8"`
+	Filename string `ripscrip:"-1"`
+}
+
 type PutImage struct {
 	X, Y int       `ripscrip:"2"`
 	Mode WriteMode `ripscrip:"2"`
@@ -409,6 +477,20 @@ type Button struct {
 
 type NoMore struct{}
 
+// UnknownCommand is a command the parser recognized the shape of but has no entry
+// for: a level, a command character, and the raw text up to the next command.
+//
+// The renderer logs and ignores it. It exists so that skipping is visible to a
+// caller reading commands itself, rather than silently absent, and so that
+// Command's contract stays "a command or an error". Its arguments are not decoded
+// — nothing knows their widths — so Raw is the only record of them, and Writer
+// deliberately refuses to re-emit one.
+type UnknownCommand struct {
+	Level int
+	Cmd   byte
+	Raw   string
+}
+
 type Query struct {
 	Mode      int    `ripscrip:"1"`
 	WindowNum int    `ripscrip:"1"`
@@ -446,6 +528,21 @@ var commands = map[commandKey]*commandInfo{
 		name:     "RIP_ERASE_WINDOW",
 		function: "Clears Text Window to current background color",
 		st:       &EraseWindow{},
+	},
+	{level: 0, cmd: 'g'}: {
+		name:     "RIP_GOTOXY",
+		function: "Move text cursor to row & column in Text Window",
+		st:       &GotoXY{},
+	},
+	{level: 0, cmd: 'i'}: {
+		name:            "RIP_OVAL_PIE_SLICE",
+		function:        "Draws an elliptical pie slice",
+		usesDrawColor:   true,
+		usesLineThick:   true,
+		usesFillColor:   true,
+		usesFillPattern: true,
+		usesViewport:    true,
+		st:              &OvalPieSlice{},
 	},
 	{level: 0, cmd: 'l'}: {
 		name:     "RIP_POLYLINE",
@@ -554,6 +651,11 @@ var commands = map[commandKey]*commandInfo{
 		usesFillPattern: true,
 		usesViewport:    true,
 		st:              &Fill{},
+	},
+	{level: 0, cmd: 'H'}: {
+		name:     "RIP_HOME",
+		function: "Move cursor to upper-left corner of Text Window",
+		st:       &Home{},
 	},
 	{level: 0, cmd: 'I'}: {
 		name:            "RIP_PIE_SLICE",
@@ -695,6 +797,11 @@ var commands = map[commandKey]*commandInfo{
 		usesViewport:  true,
 		st:            &TextXY{},
 	},
+	{level: 0, cmd: '>'}: {
+		name:     "RIP_ERASE_EOL",
+		function: "Erase current line from cursor to end of line",
+		st:       &EraseEOL{},
+	},
 	{level: 0, cmd: '#'}: {
 		name:     "RIP_NO_MORE",
 		function: "End of RIPscrip Scene",
@@ -728,11 +835,32 @@ var commands = map[commandKey]*commandInfo{
 		usesViewport: true,
 		st:           &GetImage{},
 	},
+	{level: 1, cmd: 'D'}: {
+		name:     "RIP_DEFINE",
+		function: "Define a text variable",
+		st:       &Define{},
+	},
 	{level: 1, cmd: 'E'}: {
 		name:         "RIP_END_TEXT",
 		function:     "End a rectangular text region",
 		usesViewport: true,
 		st:           &EndText{},
+	},
+	{level: 1, cmd: 'F'}: {
+		name:     "RIP_FILE_QUERY",
+		function: "Query existing information on a particular file",
+		st:       &FileQuery{},
+	},
+	{level: 1, cmd: 'G'}: {
+		name:     "RIP_COPY_REGION",
+		function: "Copy screen region up/down",
+		st:       &CopyRegion{},
+	},
+	{level: 1, cmd: 'I'}: {
+		name:         "RIP_LOAD_ICON",
+		function:     "Loads and displays a disk-based icon to screen",
+		usesViewport: true,
+		st:           &LoadIcon{},
 	},
 	{level: 1, cmd: 'K'}: {
 		name:     "RIP_KILL_MOUSE_FIELDS",
@@ -751,6 +879,18 @@ var commands = map[commandKey]*commandInfo{
 		usesViewport: true,
 		st:           &PutImage{},
 	},
+	{level: 1, cmd: 'R'}: {
+		name:            "RIP_READ_SCENE",
+		function:        "Playback local .RIP file",
+		usesDrawColor:   true,
+		usesLinePattern: true,
+		usesLineThick:   true,
+		usesFillColor:   true,
+		usesFillPattern: true,
+		usesWriteMode:   true,
+		usesFontSizes:   true,
+		st:              &ReadScene{},
+	},
 	{level: 1, cmd: 'T'}: {
 		name:         "RIP_BEGIN_TEXT",
 		function:     "Define a rectangular text region",
@@ -763,6 +903,11 @@ var commands = map[commandKey]*commandInfo{
 		usesFontSizes: true,
 		usesViewport:  true,
 		st:            &Button{},
+	},
+	{level: 1, cmd: 'W'}: {
+		name:     "RIP_WRITE_ICON",
+		function: "Write contents of the clipboard (icon) to disk",
+		st:       &WriteIcon{},
 	},
 }
 

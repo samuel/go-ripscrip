@@ -48,6 +48,7 @@ type GraphicsContext interface {
 	DrawImage(x, y int, im *image.Paletted, writeMode WriteMode)
 	DrawLine(x1, y1, x2, y2 int)
 	DrawPieSlice(x, y, startAngle, endAngle, radius int)
+	DrawOvalPieSlice(x, y, startAngle, endAngle, rx, ry int)
 	DrawPolygon(points []Point, closed bool)
 	DrawRectangle(x0, y0, x1, y1 int)
 	DrawRoundedRectangle(x, y, width, height, r float64)

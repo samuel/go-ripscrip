@@ -63,6 +63,17 @@ text.
   `setviewport()` it does not shift the coordinate origin. Few files use the
   command and the reference implementations ignore it, so enabling it changes the
   output of files that would otherwise render as they always have.
+- `WithIconFS(fsys)` — supply the `.ICN` files that `RIP_LOAD_ICON` draws. Icons
+  live outside the scene, on the terminal's own disk, so without this the command
+  is parsed and draws nothing. Names resolve in the root of `fsys`,
+  case-insensitively and with `.icn` appended when absent, because a file written
+  on DOS says `button.icn` while the icon that shipped with it is `BUTTON.ICN`.
+
+A command that isn't in the 1.54 table is logged and skipped rather than failing
+the render — RIPscrip 2.0 defines many more, and a file using one still draws the
+rest of itself. It comes back from the parser as an `UnknownCommand` so a caller
+reading commands itself can see what was skipped. Input that can't be parsed at
+all, such as a known command with malformed arguments, is still a `SyntaxError`.
 
 ## Tools
 

@@ -114,6 +114,24 @@ func (p *Parser) Command() (Command, error) {
 	return cmd, nil
 }
 
+// endOfCommand returns the index in s of the '|' that starts the next command,
+// searching from start, or len(s) if this is the last command on the line.
+//
+// Only an unescaped '|' separates commands: a text argument holds a literal one
+// as "\|", the same escape decodeValue unescapes. Scanning for a raw '|' would
+// end the skip in the middle of a command whose text contains one.
+func endOfCommand(s string, start int) int {
+	for i := start; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++ // skip whatever it escapes, including another backslash
+		case '|':
+			return i
+		}
+	}
+	return len(s)
+}
+
 // trailingBackslashes returns the length of the run of backslashes at the end of s.
 func trailingBackslashes(s string) int {
 	n := 0
@@ -170,7 +188,13 @@ func decodeCommand(line string) (Command, int, error) {
 	}
 	cmd := commands[commandKey{level: cmdLevel, cmd: cmdType}]
 	if cmd == nil {
-		return nil, ix, fmt.Errorf("unknown command level %d type %c %q", cmdLevel, cmdType, line)
+		// An unknown command is reported, not fatal. Its arguments can't be
+		// decoded without knowing their widths, so skip to the start of the next
+		// command on the line. RIPscrip 2.0 adds commands this package doesn't
+		// implement, and a terminal handed one from a later revision skips it
+		// rather than abandoning the scene; PabloDraw does the same.
+		end := endOfCommand(line, ix+1)
+		return &UnknownCommand{Level: cmdLevel, Cmd: cmdType, Raw: line[:end]}, end + 1, nil
 	}
 	if cmd.st == nil {
 		return nil, ix, fmt.Errorf("command %s missing type struct", cmd.name)
