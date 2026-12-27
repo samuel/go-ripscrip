@@ -36,6 +36,9 @@ type Parser struct {
 	// isSauce is set by split when the token it returned is a SAUCE record.
 	isSauce bool
 	row     int
+	// Positions in the input: how far it has been scanned, where the last token
+	// starts, and where the text of the current line ends.
+	offset, tokenStart, lineEnd int
 }
 
 type parsed struct {
@@ -61,6 +64,10 @@ func NewParser(r io.Reader) *Parser {
 // its own. A record is binary, so it can contain a newline, and it doesn't have to
 // start on a new line.
 func (p *Parser) split(data []byte, atEOF bool) (advance int, token []byte, err error) {
+	defer func() {
+		p.tokenStart = p.offset
+		p.offset += advance
+	}()
 	p.isSauce = false
 	start, record, more := findSauce(data, atEOF)
 	switch {
@@ -101,6 +108,13 @@ func (p *Parser) Err() error {
 	return p.scn.Err()
 }
 
+// Offset returns how many bytes of the input the commands returned so far take up.
+// It counts a few bytes too many until the end of a command line that is continued
+// over several lines.
+func (p *Parser) Offset() int {
+	return p.lineEnd - len(p.line)
+}
+
 // Command returns the next command. Call it once after each call to Next that
 // returned true.
 //
@@ -131,10 +145,12 @@ func (p *Parser) Command() (Command, error) {
 func (p *Parser) readLine() {
 	p.row++
 	if p.isSauce {
+		p.lineEnd = p.offset
 		p.pending = append(p.pending, parsed{cmd: parseSauce(p.scn.Text())})
 		return
 	}
 	text := strings.TrimRight(p.scn.Text(), "\r\n")
+	p.lineEnd = p.tokenStart + len(text)
 	start := commandStart(text)
 	if start != 0 {
 		raw := text
@@ -169,7 +185,9 @@ func (p *Parser) readLine() {
 			}
 			return
 		}
-		line += strings.TrimRight(p.scn.Text(), "\r\n")
+		text := strings.TrimRight(p.scn.Text(), "\r\n")
+		p.lineEnd = p.tokenStart + len(text)
+		line += text
 	}
 	p.line = line
 }

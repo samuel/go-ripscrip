@@ -104,12 +104,14 @@ Flags:
 - `-out` — output path (default: the input with a `.png`/`.gif` extension)
 - `-f` — overwrite the output if it exists
 - `-viewport` — honor `RIP_VIEWPORT` (see Options above)
+- `-lenient` — skip malformed commands instead of failing
+- `-icons` — directory with the `.ICN` files that `RIP_LOAD_ICON` draws
 - `-v` — verbose output
 
 Animation only:
 
 - `-baud` — simulated modem speed (default 9600)
-- `-fps` — frames per second (default 30)
+- `-fps` — frames per second, up to 50 (default 30)
 - `-time` — total animation length; overrides `-baud`
 - `-closest` — with `-time`, snap to the nearest real baud rate
 

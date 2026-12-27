@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -161,5 +162,25 @@ func TestParserLive(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the parser is waiting for more input")
+	}
+}
+
+// TestParserOffset checks the position after each command, up to the end of its
+// line but not including the line break.
+func TestParserOffset(t *testing.T) {
+	const in = "!|c0F|c0E\r\ntext\n!|c0F\\\n|c0E\n\x01|#|#|#"
+	// The first command of the continued line ends at 21, but the "\\\n" after it is
+	// counted too.
+	want := []int{5, 9, 15, 23, 27, 31, 33, 35}
+	p := NewParser(iotest.OneByteReader(strings.NewReader(in)))
+	var got []int
+	for p.Next() {
+		if _, err := p.Command(); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, p.Offset())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got offsets %v, expected %v", got, want)
 	}
 }

@@ -6,15 +6,16 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
-	"image"
-	"image/color"
 	"image/gif"
 	"image/png"
 	"io"
 	"log"
+	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,8 @@ type options struct {
 	force    bool
 	viewport bool
 	verbose  bool
+	lenient  bool
+	icons    string
 
 	baud    int
 	closest bool
@@ -47,10 +50,12 @@ func main() {
 	flag.StringVar(&opts.out, "out", "", "output file (default: the input with a .png or .gif extension)")
 	flag.BoolVar(&opts.force, "f", false, "overwrite the output file if it already exists")
 	flag.BoolVar(&opts.viewport, "viewport", false, "honor the RIP_VIEWPORT command (clip drawing to the graphics window)")
+	flag.BoolVar(&opts.lenient, "lenient", false, "skip malformed commands instead of failing")
+	flag.StringVar(&opts.icons, "icons", "", "directory with the .ICN files used by the RIP_LOAD_ICON command")
 	flag.BoolVar(&opts.verbose, "v", false, "verbose output")
 	flag.IntVar(&opts.baud, "baud", 9600, "simulated modem speed for -anim")
 	flag.BoolVar(&opts.closest, "closest", false, "with -time, snap to the nearest real baud rate")
-	flag.IntVar(&opts.fps, "fps", 30, "frames per second for -anim")
+	flag.IntVar(&opts.fps, "fps", 30, fmt.Sprintf("frames per second for -anim, up to %d", maxFPS))
 	flag.DurationVar(&opts.total, "time", 0, "total animation length for -anim; overrides -baud")
 	flag.Usage = usage
 	flag.Parse()
@@ -59,7 +64,7 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(flag.Arg(0), opts); err != nil {
+	if err := run(flag.Arg(0), &opts); err != nil {
 		log.Fatalf("ripconv: %s", err)
 	}
 }
@@ -74,7 +79,7 @@ flags:
 	flag.PrintDefaults()
 }
 
-func run(ripPath string, opts options) error {
+func run(ripPath string, opts *options) error {
 	out := opts.out
 	if out == "" {
 		ext := ".png"
@@ -92,279 +97,201 @@ func run(ripPath string, opts options) error {
 	}
 
 	if opts.anim {
-		return writeAnimation(ripPath, out, opts)
+		if opts.fps < 1 || opts.fps > maxFPS {
+			return fmt.Errorf("-fps must be from 1 to %d", maxFPS)
+		}
+		if opts.baud < 1 {
+			return errors.New("-baud must be at least 1")
+		}
+		if opts.total < 0 {
+			return errors.New("-time must not be negative")
+		}
 	}
-	return writeImage(ripPath, out, opts)
-}
 
-// writeImage renders the whole file and writes the result as a PNG.
-func writeImage(ripPath, out string, opts options) error {
-	f, err := os.Open(ripPath)
+	ro, err := renderOptions(opts)
 	if err != nil {
 		return err
+	}
+	commands, err := readCommands(ripPath, opts.lenient)
+	if err != nil {
+		return err
+	}
+	if opts.anim {
+		return writeAnimation(out, commands, ro, opts)
+	}
+	return writeImage(out, commands, ro, opts)
+}
+
+// renderOptions returns the renderer options for opts.
+func renderOptions(opts *options) ([]ripscrip.Option, error) {
+	ro := []ripscrip.Option{ripscrip.WithViewport(opts.viewport)}
+	if opts.icons != "" {
+		fi, err := os.Stat(opts.icons)
+		if err != nil {
+			return nil, fmt.Errorf("-icons: %w", err)
+		}
+		if !fi.IsDir() {
+			return nil, fmt.Errorf("-icons: %s is not a directory", opts.icons)
+		}
+		ro = append(ro, ripscrip.WithIconFS(os.DirFS(opts.icons)))
+	}
+	return ro, nil
+}
+
+// command is a parsed command and the number of bytes of the file up to its end.
+type command struct {
+	cmd ripscrip.Command
+	end int
+}
+
+// readCommands parses a file up to its end or the first "no more" command. With
+// lenient set it logs and skips malformed commands.
+func readCommands(path string, lenient bool) ([]command, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close()
 
-	img, err := ripscrip.Render(f, ripscrip.WithViewport(opts.viewport))
-	if err != nil {
+	var commands []command
+	p := ripscrip.NewParser(f)
+	for p.Next() {
+		cmd, err := p.Command()
+		if err != nil {
+			if !lenient {
+				return nil, fmt.Errorf("%w (pass -lenient to skip malformed commands)", err)
+			}
+			slog.Warn("skipping malformed command", "error", err)
+			continue
+		}
+		switch cmd.(type) {
+		case *ripscrip.NoMore:
+			return commands, nil
+		case *ripscrip.Sauce:
+			continue // metadata, not part of the drawing
+		}
+		commands = append(commands, command{cmd: cmd, end: p.Offset()})
+	}
+	return commands, p.Err()
+}
+
+func drawCommands(r *ripscrip.Renderer, commands []command) error {
+	for _, c := range commands {
+		if err := r.ExecuteCommand(c.cmd); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeImage writes the finished drawing as a PNG.
+func writeImage(out string, commands []command, ro []ripscrip.Option, opts *options) error {
+	r := ripscrip.NewRenderer(ro...)
+	if err := drawCommands(r, commands); err != nil {
 		return err
 	}
+	img := r.Image()
 	if opts.verbose {
 		fmt.Printf("Size: %dx%d\n", img.Bounds().Dx(), img.Bounds().Dy())
 	}
 	return encode(out, func(w io.Writer) error { return png.Encode(w, img) })
 }
 
-// writeAnimation replays the drawing one frame at a time, pacing the frames as if
-// the commands were arriving over a modem at the given baud rate.
-func writeAnimation(ripPath, out string, opts options) error {
-	if opts.fps < 1 {
-		return errors.New("-fps must be at least 1")
-	}
-	if opts.baud < 1 {
-		return errors.New("-baud must be at least 1")
-	}
-	if opts.total < 0 {
-		return errors.New("-time must not be negative")
-	}
-
-	f, err := os.Open(ripPath)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	size, err := f.Seek(0, io.SeekEnd)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-
-	baud := opts.baud
-	if opts.total != 0 {
-		exact := int(float64(size) / opts.total.Seconds() * 8)
-		if opts.closest {
-			for _, b := range baudRates {
-				if absInt(b-exact) < absInt(baud-exact) {
-					baud = b
-				}
-			}
-		} else {
-			baud = exact
-		}
-		if baud < 1 {
-			return fmt.Errorf("-time %s gives a baud rate of %d for a %d byte file; use a shorter duration", opts.total, baud, size)
-		}
-	}
-
-	commands, err := readCommands(f)
-	if err != nil {
-		return err
-	}
+// writeAnimation writes a GIF that replays the drawing as if the file were arriving
+// over a modem.
+func writeAnimation(out string, commands []command, ro []ripscrip.Option, opts *options) error {
 	if len(commands) == 0 {
-		return fmt.Errorf("no RIPscrip commands in %s", ripPath)
+		return errors.New("no RIPscrip commands in the input")
+	}
+	size := commands[len(commands)-1].end
+	baud, err := animationBaud(size, opts)
+	if err != nil {
+		return err
 	}
 
-	frameDelay := max(time.Second/time.Duration(opts.fps), 1)
-	bytesPerCmd := float64(size) / float64(len(commands))
-	cmdPerFrame := max(int(float64(baud/8)/bytesPerCmd*frameDelay.Seconds()), 1)
-
-	if opts.verbose {
-		fmt.Printf("File size: %d\n", size)
-		fmt.Printf("Bytes per command: %f\n", bytesPerCmd)
-		fmt.Printf("Commands per frame: %d\n", cmdPerFrame)
-		fmt.Printf("Baud rate: %d\n", baud)
-		fmt.Printf("Frame delay: %s\n", frameDelay)
-		fmt.Printf("Duration: %s\n", frameDelay*time.Duration(len(commands))/time.Duration(cmdPerFrame))
+	// Show the finished drawing for an instant first, so that a still preview of
+	// the GIF isn't a blank screen.
+	r := ripscrip.NewRenderer(ro...)
+	if err := drawCommands(r, commands); err != nil {
+		return err
 	}
+	var a animation
+	a.show(r.Image(), 0)
 
-	g := &gif.GIF{LoopCount: -1}
-	r := ripscrip.NewRenderer(ripscrip.WithViewport(opts.viewport))
-	addFrame := func(delay int) {
-		im := r.Image()
-		frame := image.NewPaletted(im.Rect, im.Palette)
-		copy(frame.Pix, im.Pix)
-		g.Image = append(g.Image, frame)
-		g.Delay = append(g.Delay, delay)
-		g.Disposal = append(g.Disposal, gif.DisposalNone)
+	r = ripscrip.NewRenderer(ro...)
+	a.show(r.Image(), minFrameDelay)
+	// arrival returns the number of the frame a command first appears in.
+	arrival := func(c command) int {
+		return int(math.Ceil(float64(c.end) * 8 / baud * float64(opts.fps)))
 	}
-
-	for i, cmd := range commands {
-		if err := r.ExecuteCommand(cmd); errors.Is(err, ripscrip.ErrNoMore) {
-			break
-		} else if err != nil {
+	// frameTime returns when a frame starts. Rounding the start instead of the
+	// length keeps the errors from adding up.
+	frameTime := func(frame int) int {
+		return minFrameDelay + int(math.Round(float64(frame)*100/float64(opts.fps)))
+	}
+	for i, c := range commands {
+		if err := drawCommands(r, commands[i:i+1]); err != nil {
 			return err
 		}
-		if (i+1)%cmdPerFrame == 0 {
-			addFrame(int(frameDelay.Milliseconds() / 10))
+		frame := arrival(c)
+		if i == len(commands)-1 || arrival(commands[i+1]) != frame {
+			a.show(r.Image(), frameTime(frame))
 		}
 	}
-	addFrame(1)
+	end := frameTime(arrival(commands[len(commands)-1]) + 1)
+	g := a.finish(end)
 
-	// Repeat the finished drawing as the first frame, so a still preview of the
-	// GIF shows the completed image rather than a blank screen.
-	last := g.Image[len(g.Image)-1]
-	first := image.NewPaletted(last.Rect, last.Palette)
-	copy(first.Pix, last.Pix)
-	g.Image = append([]*image.Paletted{first}, g.Image...)
-	g.Delay = append([]int{int(frameDelay.Milliseconds() / 10)}, g.Delay...)
-	g.Disposal = append([]byte{gif.DisposalNone}, g.Disposal...)
-
-	optimizeGIF(g)
 	if opts.verbose {
+		fmt.Printf("Drawing size: %d bytes\n", size)
+		fmt.Printf("Commands: %d\n", len(commands))
+		fmt.Printf("Baud rate: %.0f\n", baud)
 		fmt.Printf("Frames: %d\n", len(g.Image))
+		fmt.Printf("Duration: %s\n", time.Duration(end)*10*time.Millisecond)
 	}
 	return encode(out, func(w io.Writer) error { return gif.EncodeAll(w, g) })
 }
 
-// readCommands parses the whole file up front, so the animation can be paced
-// against the total command count.
-func readCommands(r io.Reader) ([]ripscrip.Command, error) {
-	var commands []ripscrip.Command
-	p := ripscrip.NewParser(r)
-	for p.Next() {
-		cmd, err := p.Command()
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			break
-		} else if err != nil {
-			return nil, err
-		}
-		if _, end := cmd.(*ripscrip.NoMore); end {
-			break
-		}
-		commands = append(commands, cmd)
+// animationBaud returns the speed at which to replay size bytes.
+func animationBaud(size int, opts *options) (float64, error) {
+	if opts.total == 0 {
+		return float64(opts.baud), nil
 	}
-	return commands, p.Err()
+	exact := float64(size) * 8 / opts.total.Seconds()
+	if exact < 1 {
+		return 0, fmt.Errorf("-time %s is under 1 baud for a %d byte drawing; use a shorter duration", opts.total, size)
+	}
+	if !opts.closest {
+		return exact, nil
+	}
+	closest := float64(baudRates[0])
+	for _, b := range baudRates[1:] {
+		if math.Abs(float64(b)-exact) < math.Abs(closest-exact) {
+			closest = float64(b)
+		}
+	}
+	return closest, nil
 }
 
-// encode writes to path, reporting a close error when the encode itself
-// succeeded — a truncated image otherwise looks like success.
+// encode writes a file. It encodes in memory first, so that a failure to encode
+// doesn't touch the file, and removes a file it couldn't finish writing.
 func encode(path string, fn func(io.Writer) error) error {
+	var buf bytes.Buffer
+	if err := fn(&buf); err != nil {
+		return err
+	}
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	err = fn(f)
+	_, err = f.Write(buf.Bytes())
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	if err != nil {
+		// Don't remove a device or a pipe.
+		if fi, serr := os.Lstat(path); serr == nil && fi.Mode().IsRegular() {
+			_ = os.Remove(path) // the write error is the one to report
+		}
+	}
 	return err
-}
-
-func absInt(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
-func optimizeGIF(g *gif.GIF) {
-	if g == nil || len(g.Image) == 0 {
-		return
-	}
-	g.Config.Width = g.Image[0].Bounds().Dx()
-	g.Config.Height = g.Image[0].Bounds().Dy()
-	g.Config.ColorModel = g.Image[0].Palette
-	// Make sure all images are the same size
-	var maxWidth, maxHeight int
-	for _, im := range g.Image {
-		if w := im.Bounds().Dx(); w > maxWidth {
-			maxWidth = w
-		}
-		if h := im.Bounds().Dy(); h > maxHeight {
-			maxHeight = h
-		}
-	}
-	for i, im := range g.Image {
-		if im.Bounds().Dx() != maxWidth || im.Bounds().Dy() != maxHeight {
-			newIm := image.NewPaletted(image.Rect(0, 0, maxWidth, maxHeight), im.Palette)
-			for y := 0; y < im.Bounds().Dy(); y++ {
-				for x := 0; x < im.Bounds().Dx(); x++ {
-					newIm.Pix[y*newIm.Stride+x] = im.Pix[y*im.Stride+x]
-				}
-			}
-			g.Image[i] = newIm
-		}
-	}
-	// If all images don't share the same palette then clear the global one.
-	// The label matters: an unlabelled break would only leave the inner loop and
-	// keep re-checking every remaining frame after the answer is known.
-comparePalettes:
-	for _, im := range g.Image[1:] {
-		for i, c := range g.Image[0].Palette {
-			if c != im.Palette[i] {
-				g.Config.ColorModel = nil
-				break comparePalettes
-			}
-		}
-	}
-	// Check for existing transparent colors shared by all palettes.
-	// TODO: it's fine for each palette to have a transparency color but at a different index, but for simplicity assume a fixed number.
-	var tc []int
-	for i, c := range g.Image[0].Palette {
-		_, _, _, a := c.RGBA()
-		if a == 0 {
-			tc = append(tc, i)
-		}
-	}
-	for _, im := range g.Image[1:] {
-		if len(tc) == 0 {
-			break
-		}
-		ntc := tc[:0]
-		for _, i := range tc {
-			_, _, _, a := im.Palette[i].RGBA()
-			if a == 0 {
-				ntc = append(ntc, i)
-			}
-		}
-		tc = ntc
-	}
-	transparentColor := -1
-	if len(tc) != 0 {
-		// Use first existing transparent color shared in all palettes.
-		transparentColor = tc[0]
-	} else {
-		// Find first unused color and make it transparent, or add a color if we aren't at
-		// if possible. First, see which colors are used.
-		var paletteUsed [256]bool
-		for _, im := range g.Image {
-			for _, b := range im.Pix {
-				paletteUsed[b] = true
-			}
-		}
-		for i, used := range paletteUsed {
-			if !used {
-				transparentColor = i
-				break
-			}
-		}
-		if transparentColor >= 0 {
-			if transparentColor >= len(g.Image[0].Palette) {
-				for _, im := range g.Image {
-					im.Palette = append(im.Palette, color.Transparent)
-				}
-				if g.Config.ColorModel != nil {
-					g.Config.ColorModel = g.Image[0].Palette
-				}
-			} else {
-				for _, im := range g.Image {
-					im.Palette[transparentColor] = color.Transparent
-				}
-			}
-		}
-	}
-	if transparentColor >= 0 {
-		// Make overlapping colors transparent.
-		for i := len(g.Image) - 1; i >= 1; i-- {
-			im := g.Image[i]
-			for j, b := range im.Pix {
-				if b == g.Image[i-1].Pix[j] {
-					im.Pix[j] = byte(transparentColor)
-				}
-			}
-		}
-	}
 }
