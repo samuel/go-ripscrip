@@ -51,7 +51,7 @@ func FuzzRender(f *testing.F) {
 			// Errors are fine, panics are not. Render both ways: the viewport
 			// path has its own clipping arithmetic.
 			_, _ = Render(bytes.NewReader(data))
-			_, _ = Render(bytes.NewReader(data), WithViewport(true))
+			_, _ = Render(bytes.NewReader(data), WithViewport(true), WithLenient(true))
 		}()
 		select {
 		case <-done:

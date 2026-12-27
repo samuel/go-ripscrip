@@ -1,8 +1,10 @@
 package ripscrip
 
 import (
+	"bytes"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 )
@@ -196,5 +198,47 @@ func TestLineWidthZero(t *testing.T) {
 	one := renderPixelCount(t, "!|=00000001"+rect)
 	if zero != one {
 		t.Errorf("thickness 0 drew %d px, thickness 1 drew %d px; they should match", zero, one)
+	}
+}
+
+// TestRenderLenient checks that WithLenient skips only the malformed command, and
+// that without it the drawing up to the error is returned.
+func TestRenderLenient(t *testing.T) {
+	const before, bad, after = "!|@0505ok", "|c6", "|L0A0A2S2S"
+	img, err := Render(strings.NewReader(before + bad + after))
+	var syntaxErr SyntaxError
+	if !errors.As(err, &syntaxErr) {
+		t.Fatalf("got error %v, expected a SyntaxError", err)
+	}
+	if img == nil || !bytes.Equal(img.Pix, renderPix(t, before)) {
+		t.Error("the image doesn't hold what was drawn before the error")
+	}
+
+	img, err = Render(strings.NewReader(before+bad+after), WithLenient(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(img.Pix, renderPix(t, before+after)) {
+		t.Error("the image differs from one without the malformed command")
+	}
+
+	if _, err := Render(errReader{}, WithLenient(true)); !errors.Is(err, errReadFailed) {
+		t.Errorf("got %v for a failing reader, expected the read error", err)
+	}
+}
+
+// TestRenderLenientFiles renders the files that fail to parse.
+func TestRenderLenientFiles(t *testing.T) {
+	for _, name := range []string{"motion.rip", "stpats95.rip"} {
+		t.Run(name, func(t *testing.T) {
+			f, err := os.Open(artFixturePath(t, "../testdata/bad", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if _, err := Render(f, WithLenient(true)); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }

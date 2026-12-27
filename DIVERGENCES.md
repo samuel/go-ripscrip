@@ -88,6 +88,33 @@ renderer follows the spec.
 The spec says it clears the graphics viewport to the background color, which is
 what this renderer does. PabloDraw draws nothing for it.
 
+### Commands in the middle of a line — PabloDraw is wrong
+
+*No corpus file affected.*
+
+PabloDraw starts a command sequence at a `!|` anywhere in a line. The spec (rule 1)
+says one that isn't at the beginning of a line is literal text, so that users of a
+BBS can't insert commands in messages. This renderer follows the spec. Both accept
+Ctrl-A and Ctrl-B in place of the `!` anywhere, as rule 12 allows.
+
+### Empty commands
+
+*No corpus file affected.*
+
+The spec doesn't mention an empty command, as in `!|c0F||L00000A0A`. PabloDraw reads
+the second `|` as an unknown command and loses the one after it. This parser skips
+the empty command only.
+
+### Malformed arguments
+
+*Affects `bad/motion.rip` and `bad/stpats95.rip`, which TestPabloDrawParity leaves
+out.*
+
+PabloDraw reads the digits a command should have, even when that takes it past the
+next `|`, and carries on from there, so one missing digit also breaks the command
+that follows. Here malformed arguments are an error, or with `WithLenient` the
+command is skipped up to the next `|`.
+
 ### Undefined text directions with RIP_TEXT_XY
 
 *No corpus file affected.*

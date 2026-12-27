@@ -51,7 +51,9 @@ img := r.Image()
 ```
 
 `ripscrip.Writer` does the reverse, turning command structs back into RIPscrip
-text.
+text. It returns an error for a command that wouldn't read back the same, such as
+one with a negative coordinate. Call `EndLine` after the last command to end the
+file with a newline.
 
 ### Options
 
@@ -68,12 +70,17 @@ text.
   is parsed and draws nothing. Names resolve in the root of `fsys`,
   case-insensitively and with `.icn` appended when absent, because a file written
   on DOS says `button.icn` while the icon that shipped with it is `BUTTON.ICN`.
+- `WithLenient(true)` — log malformed commands and draw the rest of the file,
+  instead of stopping at the first one with an error.
 
 A command that isn't in the 1.54 table is logged and skipped rather than failing
 the render — RIPscrip 2.0 defines many more, and a file using one still draws the
 rest of itself. It comes back from the parser as an `UnknownCommand` so a caller
 reading commands itself can see what was skipped. Input that can't be parsed at
-all, such as a known command with malformed arguments, is still a `SyntaxError`.
+all, such as a known command with malformed arguments, is a `SyntaxError`. The
+image returned with it holds what was drawn up to that point. After a `SyntaxError`
+the parser continues at the next command, so a caller reading commands itself can
+ignore it.
 
 ## Tools
 

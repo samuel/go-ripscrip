@@ -483,8 +483,8 @@ type NoMore struct{}
 // The renderer logs and ignores it. It exists so that skipping is visible to a
 // caller reading commands itself, rather than silently absent, and so that
 // Command's contract stays "a command or an error". Its arguments are not decoded
-// — nothing knows their widths — so Raw is the only record of them, and Writer
-// deliberately refuses to re-emit one.
+// — nothing knows their widths — so Raw is the only record of them, and what
+// Writer writes back.
 type UnknownCommand struct {
 	Level int
 	Cmd   byte

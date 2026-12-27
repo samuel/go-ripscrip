@@ -3,6 +3,9 @@ package ripscrip
 import "fmt"
 
 func encodeMegaNum(value, size int) (string, error) {
+	if value < 0 {
+		return "", fmt.Errorf("%d is negative, which a MegaNum can't hold", value)
+	}
 	origValue := value
 	b := make([]byte, size)
 	for i := size - 1; i >= 0; i-- {

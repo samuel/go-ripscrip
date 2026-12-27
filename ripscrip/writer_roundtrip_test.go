@@ -203,3 +203,120 @@ func TestWriterLineLength(t *testing.T) {
 		}
 	})
 }
+
+// TestWriterRejects checks that a command which wouldn't read back the same is an
+// error, and that nothing is written for it.
+func TestWriterRejects(t *testing.T) {
+	tests := []struct {
+		name string
+		cmd  Command
+	}{
+		{"nil", nil},
+		{"nil pointer", (*Line)(nil)},
+		{"nil raw text", (*RawText)(nil)},
+		{"negative number", &Line{X0: -1}},
+		{"number too large", &Line{X0: 36 * 36}},
+		{"line break in text", &TextXY{Text: "a\nb"}},
+		{"carriage return in text", &TextXY{Text: "a\r"}},
+		{"line break in raw text", &RawText{Text: "a\nb"}},
+		{"raw text starting a command", &RawText{Text: "!|c0F"}},
+		{"raw text containing a command", &RawText{Text: "a\x01|c0F"}},
+		{"raw text like a SAUCE record", &RawText{Text: sauceRecord(0)[:80]}},
+		{"empty text variable", &TextVariable{}},
+		{"lowercase text variable", &TextVariable{Name: "date"}},
+		{"empty unknown command", &UnknownCommand{}},
+		{"unknown command that is known", &UnknownCommand{Raw: "c0F"}},
+		{"unknown command holding two", &UnknownCommand{Raw: "1Q00|c0F"}},
+		{"unknown command with a line break", &UnknownCommand{Raw: "1Q\n"}},
+		{"unknown command with a continuation", &UnknownCommand{Raw: `1Q\`}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := NewWriter(&buf).Command(tc.cmd); err == nil {
+				t.Error("expected an error")
+			}
+			if buf.Len() != 0 {
+				t.Errorf("wrote %q", buf.String())
+			}
+		})
+	}
+}
+
+// TestWriterCopies checks commands that need more than the command table.
+func TestWriterCopies(t *testing.T) {
+	cmds := []Command{
+		&Color{Color: 1},
+		&RawText{Text: strings.Repeat(`long \`, 30)},
+		&UnknownCommand{Level: 1, Cmd: 'Q', Raw: `1Q00\|00\\`},
+		&UnknownCommand{Cmd: '~', Raw: "~" + strings.Repeat("0", 100)},
+		&Color{Color: 2},
+	}
+	if out, got := writeCommands(t, cmds...); !reflect.DeepEqual(got, cmds) {
+		t.Errorf("wrote %q, parsed back %+v", out, got)
+	}
+}
+
+func TestWriterEndLine(t *testing.T) {
+	var buf bytes.Buffer
+	w := NewWriter(&buf)
+	for _, step := range []struct {
+		do   func() error
+		want string
+	}{
+		{w.EndLine, ""},
+		{func() error { return w.Command(&Color{Color: 1}) }, "!|c01"},
+		{w.EndLine, "!|c01\n"},
+		{w.EndLine, "!|c01\n"},
+		{func() error { return w.Command(&Color{Color: 2}) }, "!|c01\n!|c02"},
+	} {
+		if err := step.do(); err != nil {
+			t.Fatal(err)
+		}
+		if got := buf.String(); got != step.want {
+			t.Fatalf("wrote %q, expected %q", got, step.want)
+		}
+	}
+}
+
+// FuzzRoundTrip checks that whatever the parser reads and the writer accepts is
+// read back the same.
+func FuzzRoundTrip(f *testing.F) {
+	for _, s := range []string{
+		"!|c0F|@0505a\\|b\\!\\\\|1Q00\\|00|$DATE$|W0|", "hello\x01|c0F junk|L01|#",
+		"!|P0301020304\\\n0506|T" + strings.Repeat("ab\\\\", 40), "!||c6|Q" + strings.Repeat("ZZ", 16),
+		"!|c0F\x1a" + sauceRecord(0), "\x1a" + sauceComments(2) + sauceRecord(2) + "text",
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		var buf bytes.Buffer
+		w := NewWriter(&buf)
+		var want []Command
+		p := NewParser(bytes.NewReader(data))
+		for p.Next() {
+			cmd, err := p.Command()
+			if err != nil {
+				continue
+			}
+			if err := w.Command(cmd); err == nil {
+				want = append(want, cmd)
+			}
+		}
+		p = NewParser(bytes.NewReader(buf.Bytes()))
+		var got []Command
+		for p.Next() {
+			cmd, err := p.Command()
+			if err != nil {
+				t.Fatalf("parsing %q, written from %q: %s", buf.String(), data, err)
+			}
+			got = append(got, cmd)
+		}
+		if err := p.Err(); err != nil {
+			t.Skip(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("read %q\nwrote %q\n got %#v\nwant %#v", data, buf.String(), got, want)
+		}
+	})
+}

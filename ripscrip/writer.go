@@ -43,22 +43,31 @@ func NewWriter(w io.Writer) *Writer {
 //
 // }
 
+// Command writes a command. It returns an error, and writes nothing, for a command
+// that wouldn't read back the same.
 func (w *Writer) Command(cmd Command) error {
 	val := reflect.ValueOf(cmd)
 	if val.Kind() == reflect.Pointer {
 		val = val.Elem()
 	}
+	if !val.IsValid() {
+		return errors.New("ripscrip: can't write a nil command")
+	}
 
-	// Two commands aren't `!|` commands at all and can't go through the table.
+	// These aren't in the command table.
 	switch c := cmd.(type) {
 	case *RawText:
 		return w.rawText(c.Text)
 	case RawText:
 		return w.rawText(c.Text)
 	case *TextVariable:
-		return w.command("$" + c.Name + "$")
+		return w.textVariable(c.Name)
 	case TextVariable:
-		return w.command("$" + c.Name + "$")
+		return w.textVariable(c.Name)
+	case *UnknownCommand:
+		return w.unknown(c.Raw)
+	case UnknownCommand:
+		return w.unknown(c.Raw)
 	}
 
 	cmdTyp := val.Type()
@@ -98,6 +107,9 @@ func encodeStruct(val reflect.Value) (string, error) {
 func encodeValue(field reflect.Value, size int) (string, error) {
 	switch field.Kind() {
 	case reflect.String:
+		if err := checkText(field.String()); err != nil {
+			return "", err
+		}
 		return escapeText(field.String()), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if size <= 0 {
@@ -140,6 +152,17 @@ func encodeValue(field reflect.Value, size int) (string, error) {
 	default:
 		return "", fmt.Errorf("invalid command argument field type %s", field.Kind())
 	}
+}
+
+// checkText returns an error for text that no escaping can represent.
+func checkText(s string) error {
+	if strings.ContainsAny(s, "\r\n") {
+		return fmt.Errorf("text %q contains a line break", s)
+	}
+	if strings.Contains(s, string(sauceMagic)) {
+		return fmt.Errorf("text %q could be read as a SAUCE record", s)
+	}
+	return nil
 }
 
 // escapeText escapes the characters that decodeValue unescapes, so a text field
@@ -187,17 +210,55 @@ func (w *Writer) command(s string) error {
 	return w.write("|" + s)
 }
 
-// rawText writes a line of text that isn't a command. Such a line must not start
-// with "!|", and it gets a line to itself since anything following it on the same
-// line would be read as more raw text.
+// textVariable writes a $NAME$ text variable.
+func (w *Writer) textVariable(name string) error {
+	if !textVariableRE.MatchString(name) {
+		return fmt.Errorf("ripscrip: invalid text variable name %q", name)
+	}
+	return w.command("$" + name + "$")
+}
+
+// unknown writes the source text of an UnknownCommand, which is still escaped.
+func (w *Writer) unknown(raw string) error {
+	if err := checkText(raw); err != nil {
+		return fmt.Errorf("ripscrip: writing an unknown command: %w", err)
+	}
+	cmd, n, err := decodeCommand("|" + raw)
+	if err != nil {
+		return fmt.Errorf("ripscrip: invalid unknown command %q: %w", raw, err)
+	}
+	if _, ok := cmd.(*UnknownCommand); !ok || n != len(raw)+1 || trailingBackslashes(raw)%2 == 1 {
+		return fmt.Errorf("ripscrip: %q is not a single unknown command", raw)
+	}
+	return w.command(raw)
+}
+
+// rawText writes a line of text that isn't a command. It gets a line to itself,
+// since anything following it on the same line would be read as more raw text, and
+// it isn't wrapped, since only command lines can be continued.
 func (w *Writer) rawText(s string) error {
+	if err := checkText(s); err != nil {
+		return fmt.Errorf("ripscrip: writing raw text: %w", err)
+	}
+	if commandStart(s) >= 0 {
+		return fmt.Errorf("ripscrip: raw text %q contains the start of a command", s)
+	}
 	if w.lineLen != 0 {
 		if err := w.newline(); err != nil {
 			return err
 		}
 	}
-	if err := w.write(s); err != nil {
+	if err := w.writeRaw(s); err != nil {
 		return err
+	}
+	return w.newline()
+}
+
+// EndLine ends the current line, if there is one. The writer leaves the last line
+// open so that more commands can follow on it.
+func (w *Writer) EndLine() error {
+	if w.lineLen == 0 {
+		return nil
 	}
 	return w.newline()
 }

@@ -17,7 +17,8 @@ func TestRenderMalformed(t *testing.T) {
 		// the scene; only input that can't be parsed is an error.
 		wantErr bool
 	}{
-		{name: "empty command", input: "!|", wantErr: true},
+		{name: "empty command", input: "!|"},
+		{name: "level without a command", input: "!|1|c0F", wantErr: true},
 		{name: "truncated line", input: "!|L01", wantErr: true},
 		{name: "truncated circle", input: "!|C0", wantErr: true},
 		{name: "truncated polygon count", input: "!|P0", wantErr: true},

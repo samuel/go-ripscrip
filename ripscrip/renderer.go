@@ -44,6 +44,7 @@ func clampIndex(what string, v, n int) int {
 type options struct {
 	viewport bool
 	iconFS   fs.FS
+	lenient  bool
 }
 
 // An Option configures a Renderer.
@@ -74,6 +75,15 @@ func WithIconFS(fsys fs.FS) Option {
 	}
 }
 
+// WithLenient makes RenderAll and Render log a malformed command and continue with
+// the next one. By default the first malformed command ends the render with a
+// SyntaxError.
+func WithLenient(enabled bool) Option {
+	return func(o *options) {
+		o.lenient = enabled
+	}
+}
+
 type Renderer struct {
 	// p    *Parser
 	gc GraphicsContext
@@ -91,6 +101,8 @@ func NewRenderer(opts ...Option) *Renderer {
 	return ren
 }
 
+// Render draws a whole RIPscrip file. See Renderer.RenderAll for the image returned
+// with an error.
 func Render(r io.Reader, opts ...Option) (*image.Paletted, error) {
 	return NewRenderer(opts...).RenderAll(NewParser(r))
 }
@@ -99,23 +111,30 @@ func (r *Renderer) Image() *image.Paletted {
 	return r.gc.Image()
 }
 
+// RenderAll draws every command from p. If it returns an error, the image holds what
+// was drawn before it.
 func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
 	for {
 		if !p.Next() {
 			// Next() reports false for a read failure as well as for EOF.
 			if err := p.Err(); err != nil {
-				return nil, err
+				return r.gc.Image(), err
 			}
 			return r.gc.Image(), nil
 		}
 		cmd, err := p.Command()
+		var syntaxErr SyntaxError
+		if r.opts.lenient && errors.As(err, &syntaxErr) {
+			slog.Warn("ripscrip: skipping malformed command", "row", syntaxErr.Row, "error", syntaxErr.Err)
+			continue
+		}
 		if err != nil {
-			return nil, err
+			return r.gc.Image(), err
 		}
 		if err := r.ExecuteCommand(cmd); errors.Is(err, ErrNoMore) {
 			return r.gc.Image(), nil
 		} else if err != nil {
-			return nil, err
+			return r.gc.Image(), err
 		}
 	}
 }

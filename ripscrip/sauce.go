@@ -1,6 +1,8 @@
 package ripscrip
 
 import (
+	"bytes"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -83,6 +85,80 @@ const (
 	// A file with AVATAR and ANSi color codes and cursor positioning.
 	SauceFileTypeCharavterAVATAR SauceFileType = 5
 )
+
+const (
+	// sauceSize is the size of a SAUCE record.
+	sauceSize = 128
+	// sauceCommentsOffset is the offset in a record of the number of lines in the
+	// comment block before it.
+	sauceCommentsOffset = 104
+	sauceCommentSize    = 64
+	sauceEOF            = 0x1a
+)
+
+var (
+	sauceMagic        = []byte("SAUCE00")
+	sauceCommentMagic = []byte("COMNT")
+)
+
+// findSauce looks for a SAUCE record that starts on the first line of data. It
+// returns where the metadata starts, including the end of file character and the
+// comment block when there are any, and where the record itself starts. start is
+// -1 if there is no record. more is set when more data is needed to tell.
+func findSauce(data []byte, atEOF bool) (start, record int, more bool) {
+	line := data
+	if before, _, ok := bytes.Cut(data, []byte{'\n'}); ok {
+		line = before
+	}
+	for i := range line {
+		isRecord := bytes.HasPrefix(line[i:], sauceMagic)
+		if !isRecord && !bytes.HasPrefix(line[i:], sauceCommentMagic) {
+			continue
+		}
+		start = i
+		marked := i > 0 && line[i-1] == sauceEOF
+		if marked {
+			start--
+		}
+
+		if isRecord {
+			rest := len(data) - i
+			switch {
+			case rest < sauceSize:
+				if !atEOF {
+					return 0, 0, true
+				}
+			case marked:
+				return start, i, false
+			// Without the end of file character this could be text, unless it is
+			// at the very end.
+			case rest == sauceSize:
+				if !atEOF {
+					return 0, 0, true
+				}
+				return start, i, false
+			}
+			continue
+		}
+
+		if !marked && i != 0 {
+			continue
+		}
+		for n := 1; n <= math.MaxUint8; n++ {
+			r := i + len(sauceCommentMagic) + n*sauceCommentSize
+			if len(data) < r+sauceSize {
+				if !atEOF {
+					return 0, 0, true
+				}
+				break
+			}
+			if bytes.HasPrefix(data[r:], sauceMagic) && int(data[r+sauceCommentsOffset]) == n {
+				return start, r, false
+			}
+		}
+	}
+	return -1, 0, false
+}
 
 func parseSauce(l string) *Sauce {
 	// TODO: parse data and file type and tinfo + flags into structured format.

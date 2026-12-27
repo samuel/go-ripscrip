@@ -1,8 +1,12 @@
 package ripscrip
 
 import (
+	"io"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestParseTextEscapes checks where an escaped separator ends a text field and
@@ -73,5 +77,89 @@ func TestParseLineContinuation(t *testing.T) {
 				t.Errorf("text = %q, expected %q", txt.Text, tc.want)
 			}
 		})
+	}
+}
+
+// TestParseEmptyCommand checks that an empty command is skipped without taking the
+// command after it along.
+func TestParseEmptyCommand(t *testing.T) {
+	for _, in := range []string{"!|c0F|", "!|c0F|\n!|", "!||c0F", "!|||c0F||", "!|\n!|c0F"} {
+		if got, want := parseAll(t, in), []Command{&Color{Color: 15}}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%q parsed as %+v, expected only the color", in, got)
+		}
+	}
+	if got := parseAll(t, "!|"); len(got) != 0 {
+		t.Errorf("an empty command parsed as %+v, expected nothing", got)
+	}
+}
+
+// TestParseControlPrefix checks the alternate starting characters, which unlike
+// "!" also work in the middle of a line.
+func TestParseControlPrefix(t *testing.T) {
+	col := &Color{Color: 15}
+	tests := []struct {
+		in   string
+		want []Command
+	}{
+		{"\x01|c0F", []Command{col}},
+		{"\x02|c0F", []Command{col}},
+		{"hello\x01|c0F|c0F", []Command{&RawText{Text: "hello"}, col, col}},
+		{"hello!\x02|c0F\\\n|c0F", []Command{&RawText{Text: "hello!"}, col, col}},
+		{"a\x01b\x02|c0F", []Command{&RawText{Text: "a\x01b"}, col}},
+		{"hello !|c0F", []Command{&RawText{Text: "hello !|c0F"}}},
+		{" !|c0F", []Command{&RawText{Text: " !|c0F"}}},
+		{"\x01", []Command{&RawText{Text: "\x01"}}},
+	}
+	for _, tc := range tests {
+		if got := parseAll(t, tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q parsed as %+v, expected %+v", tc.in, got, tc.want)
+		}
+	}
+}
+
+// TestParseResync checks that the rest of a line survives a malformed command.
+func TestParseResync(t *testing.T) {
+	p := NewParser(strings.NewReader(`!|c6|c0F|@01g1a\|b|c0E` + "\n!|c0D"))
+	var colors []int
+	var errs int
+	for p.Next() {
+		cmd, err := p.Command()
+		if err != nil {
+			errs++
+			continue
+		}
+		c, ok := cmd.(*Color)
+		if !ok {
+			t.Fatalf("got %+v, expected only colors", cmd)
+		}
+		colors = append(colors, c.Color)
+	}
+	if errs != 2 || !slices.Equal(colors, []int{15, 14, 13}) {
+		t.Errorf("got %d errors and colors %v, expected 2 and [15 14 13]", errs, colors)
+	}
+}
+
+// TestParserLive checks that a complete line is parsed without waiting for more
+// input, as a program connected to a BBS needs.
+func TestParserLive(t *testing.T) {
+	r, w := io.Pipe()
+	defer r.Close()
+	done := make(chan Command, 1)
+	go func() {
+		p := NewParser(r)
+		p.Next()
+		cmd, _ := p.Command()
+		done <- cmd
+	}()
+	if _, err := io.WriteString(w, "!|c0F\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case cmd := <-done:
+		if _, ok := cmd.(*Color); !ok {
+			t.Errorf("got %+v, expected a color", cmd)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the parser is waiting for more input")
 	}
 }
