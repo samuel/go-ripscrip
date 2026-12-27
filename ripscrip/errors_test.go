@@ -206,8 +206,7 @@ func TestLineWidthZero(t *testing.T) {
 func TestRenderLenient(t *testing.T) {
 	const before, bad, after = "!|@0505ok", "|c6", "|L0A0A2S2S"
 	img, err := Render(strings.NewReader(before + bad + after))
-	var syntaxErr SyntaxError
-	if !errors.As(err, &syntaxErr) {
+	if _, ok := errors.AsType[SyntaxError](err); !ok {
 		t.Fatalf("got error %v, expected a SyntaxError", err)
 	}
 	if img == nil || !bytes.Equal(img.Pix, renderPix(t, before)) {
