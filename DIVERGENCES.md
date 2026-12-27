@@ -125,7 +125,49 @@ glyphs for any other value, but PabloDraw then places RIP_TEXT_XY text above the
 given point instead of below it. This renderer treats every such value exactly like
 01.
 
+### RIP_RESET_WINDOWS — PabloDraw resets more
+
+*No corpus file affected.*
+
+Both restore the palette, clear the screen, reset the line pattern to solid and
+move the drawing position to 0,0. Both keep the line thickness, font and write mode.
+PabloDraw also sets the drawing color to 7 and the fill style to empty. The spec
+doesn't list either as part of the command, so this renderer keeps them.
+
 ## Where PabloDraw and this renderer depart from the spec
+
+`TestPabloDrawSnippets` covers these. The corpus was drawn for terminals of the
+time, but PabloDraw is the only reference available to compare with.
+
+### Line and fill patterns
+
+| Pattern | Spec | Used |
+|---|---|---|
+| Line style 02, centered | `1E3F` | `1F1E` |
+| Fill style 02, line | two rows on, two off | two rows on, six off |
+
+A custom line pattern (line style 04) has its most significant bit nearest the start
+of the line according to the spec. PabloDraw reverses the order of the bits in each
+byte, so `F0F0` is drawn as `0F0F`.
+
+### Line style and text
+
+The spec says neither RIP_TEXT nor RIP_TEXT_XY uses the line pattern or thickness.
+With the stroke fonts, PabloDraw applies both to RIP_TEXT and neither to
+RIP_TEXT_XY. `no-l.rip` depends on the first, and labels in sixteen corpus files on
+the second.
+
+### Images that cross the right edge
+
+The spec says RIP_PUT_IMAGE is ignored if the image would go past the right edge of
+the screen. PabloDraw and this renderer draw the part that fits.
+
+### Font 0
+
+RIP has no way to select a code page. Font 0 is always CP437, PabloDraw's default,
+including for files written with another code page such as CP737.
+
+### Write mode
 
 The spec says circles, arcs, ovals and RIP_PIXEL don't use the write mode.
 PabloDraw applies XOR to them, and so does this renderer.

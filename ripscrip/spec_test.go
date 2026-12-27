@@ -9,14 +9,8 @@ import (
 // the "Uses X: YES/NO" lines in docs/ripsc154/ripscrip.txt.
 //
 // Nothing reads these flags today — they document what each command depends on.
-// They were transcribed by hand and had drifted badly: 44 values across the eight
-// flags disagreed with the spec, mostly commands that recorded them as comments
-// instead of fields. This test is what stops that happening again, and has to be
-// updated deliberately if the table changes.
-//
-// Two commands the spec marks as viewport-using are absent from the table
-// entirely and so cannot appear below: RIP_LOAD_ICON (level 1, "I") and
-// RIP_OVAL_PIE_SLICE (level 0, "i") are not implemented.
+// They were transcribed by hand, so this test has to be updated deliberately if the
+// table changes.
 func TestCommandFlags(t *testing.T) {
 	tests := []struct {
 		flag string

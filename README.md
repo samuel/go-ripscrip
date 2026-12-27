@@ -136,3 +136,13 @@ go test ./ripscrip/ -save
 Most of the RIP files used as test input are third-party art and are not
 distributed with the repository. Tests that need them are skipped when the files
 are missing.
+
+## Credits and license
+
+The renderer is a port of the BGI canvas in
+[PabloDraw](https://github.com/cwensley/pablodraw) by Curtis Wensley.
+[DIVERGENCES.md](DIVERGENCES.md) lists where the two differ.
+
+This package is under the MIT license, see [LICENSE](LICENSE). [NOTICE](NOTICE) has
+PabloDraw's license. The Borland stroke fonts in `bgifont/stockfonts` are copyright
+Borland International and are not covered by the MIT license.

@@ -208,6 +208,12 @@ func TestPabloDrawSnippets(t *testing.T) {
 		{"write mode 03", background + "|W03" + curves + fills},
 		{"write mode 04", background + "|W04" + curves + fills},
 		{"write mode 257", background + "|W75" + curves + fills},
+		{"line style centered", "|=02000001|L0A0A6M5A"},
+		{"line style custom", "|=041BLD01|L0A0A6M0A|L0A0A0A5A"},
+		{"fill style line", "|S0203|B0A0A5050"},
+		{"text thick at a position", "|Y03000400|=00000003|@2S46Abg"},
+		{"line style after reset", "|=01000003|*|c0F|L0A0A6M0A"},
+		{"put image past the right edge", "|S0103|B00002020|1C000020200|1PGK0A000"},
 		{"flood border 256", "|C4K4K1E|S0105|F4K4K74"},
 		{"flood border 271", "|C4K4K1E|S0105|F4K4K7J"},
 	} {

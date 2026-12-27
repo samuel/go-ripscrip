@@ -494,8 +494,8 @@ func TestClearVersusClearViewport(t *testing.T) {
 	})
 }
 
-// TestScanRowsFromContextHeight covers task 4.3: the scan converters used to
-// hardcode the EGA height, so nothing drew below y=350 on a taller canvas.
+// TestScanRowsFromContextHeight checks that the scan converters use the height
+// of the canvas, so that shapes draw below y=350 on a taller one.
 func TestScanRowsFromContextHeight(t *testing.T) {
 	t.Run("sized from the context", func(t *testing.T) {
 		for _, h := range []int{350, 480} {
