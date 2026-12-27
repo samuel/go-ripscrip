@@ -40,7 +40,7 @@ linters:
           - unparam
       # spec.go and sauce.go quote the original RIPscrip/SAUCE documentation
       # verbatim, typos included.
-      - path: ripscrip/(spec|sauce)\.go
+      - path: ^(spec|sauce)\.go
         linters:
           - misspell
 

@@ -10,7 +10,7 @@ palette.
 ## Install
 
 ```bash
-go get github.com/samuel/ripscrip
+go get samuelks.com/ripscrip
 ```
 
 ## Library
@@ -117,7 +117,7 @@ Animation only:
 
 ## Packages
 
-- `ripscrip` — parser, renderer, writer, fonts, palettes, and fill patterns
+- `ripscrip` (the top level) — parser, renderer, writer, fonts, palettes, and fill patterns
 - `bgifont` — reader for Borland `.chr` stroke fonts, used for RIPscrip's
   vector text
 - `bgifont/stockfonts` — the ten stock Borland stroke fonts as embedded data
@@ -129,8 +129,8 @@ go build ./...
 go test ./...
 golangci-lint run
 
-# Save rendered/diff images from the tests to ripscrip/testout/
-go test ./ripscrip/ -save
+# Save rendered/diff images from the tests to testout/
+go test . -save
 ```
 
 Most of the RIP files used as test input are third-party art and are not

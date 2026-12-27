@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/samuel/ripscrip/ripscrip"
+	"samuelks.com/ripscrip"
 )
 
 func animOptions() options {

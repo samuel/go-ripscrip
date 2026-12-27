@@ -230,7 +230,7 @@ func TestRenderLenient(t *testing.T) {
 func TestRenderLenientFiles(t *testing.T) {
 	for _, name := range []string{"motion.rip", "stpats95.rip"} {
 		t.Run(name, func(t *testing.T) {
-			f, err := os.Open(artFixturePath(t, "../testdata/bad", name))
+			f, err := os.Open(artFixturePath(t, "testdata/bad", name))
 			if err != nil {
 				t.Fatal(err)
 			}

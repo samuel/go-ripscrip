@@ -4,7 +4,7 @@ This package includes work by others.
 PabloDraw
 ---------
 
-The renderer in ripscrip/ is a port of PabloDraw's BGI canvas, and the reference
+The renderer is a port of PabloDraw's BGI canvas, and the reference
 images in testdata/ are its output. https://github.com/cwensley/pablodraw
 
 MIT License

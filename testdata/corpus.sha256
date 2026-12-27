@@ -1,5 +1,5 @@
 # sha256 of the rendered pixels for every corpus file, checked by TestCorpus.
-# Regenerate with: go test ./ripscrip/ -run TestCorpus -update
+# Regenerate with: go test . -run TestCorpus -update
 testdata/11fv.rip  701d89ebf10ba196cf5ab46ca0945c80d6a3a0e63ca355da2af0e5bbb3a794fc
 testdata/184.rip  21af349ad1ad9c06e0f33a9a91fb330263379f92886b912164b4954c2af6c677
 testdata/acoma.rip  f59228252a8a541604f1d724811320df61f06d29f4ac744e7d8f3c4aaa69c9d1

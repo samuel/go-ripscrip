@@ -11,7 +11,7 @@ import (
 // with -update. The files are also inputs to the render tests.
 func checkWriterFixture(t *testing.T, name string, got []byte) {
 	t.Helper()
-	path := "../testdata/" + name
+	path := "testdata/" + name
 	if *update {
 		if err := os.WriteFile(path, got, 0o644); err != nil {
 			t.Fatal(err)

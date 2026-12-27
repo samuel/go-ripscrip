@@ -20,19 +20,19 @@ import (
 // files the writer tests generate. Run it after a deliberate change, and read the
 // diff before committing it:
 //
-//	go test ./ripscrip/ -run TestCorpus -update
-//	go test ./ripscrip/ -run TestWriter -update
+//	go test . -run TestCorpus -update
+//	go test . -run TestWriter -update
 var update = flag.Bool("update", false, "rewrite the corpus manifest and writer fixtures instead of checking them")
 
 const (
-	corpusManifest = "../testdata/corpus.sha256"
+	corpusManifest = "testdata/corpus.sha256"
 	corpusSlow     = time.Second
 )
 
 // corpusDirs are searched for .rip files, relative to this package. Only the
 // basic_* files are distributed with the repository, so the subdirectories may be
 // absent.
-var corpusDirs = []string{"../testdata", "../testdata/bad", "../testdata/largetests"}
+var corpusDirs = []string{"testdata", "testdata/bad", "testdata/largetests"}
 
 // TestCorpus renders every file in the corpus and compares a hash of the result
 // against a checked-in manifest.
@@ -66,7 +66,7 @@ func TestCorpus(t *testing.T) {
 	}
 	// The viewport option changes what three files render, so pin both ways.
 	for _, p := range viewportImages {
-		path := "../testdata/" + p.name + ".rip"
+		path := "testdata/" + p.name + ".rip"
 		if _, ok := got[corpusName(path)]; !ok {
 			continue // not present, reported below
 		}
@@ -147,9 +147,9 @@ func corpusFiles(t *testing.T) []string {
 	return files
 }
 
-// corpusName is the manifest key: the path without the leading "../".
+// corpusName is the manifest key: the path with forward slashes.
 func corpusName(path string) string {
-	return filepath.ToSlash(strings.TrimPrefix(filepath.ToSlash(path), "../"))
+	return filepath.ToSlash(path)
 }
 
 func renderCorpusFile(t *testing.T, path string, viewport bool) (img *image.Paletted, err error) {
@@ -205,7 +205,7 @@ func writeManifest(t *testing.T, got map[string]string) {
 
 	var sb strings.Builder
 	sb.WriteString("# sha256 of the rendered pixels for every corpus file, checked by TestCorpus.\n")
-	sb.WriteString("# Regenerate with: go test ./ripscrip/ -run TestCorpus -update\n")
+	sb.WriteString("# Regenerate with: go test . -run TestCorpus -update\n")
 	for _, name := range names {
 		fmt.Fprintf(&sb, "%s  %s\n", name, got[name])
 	}

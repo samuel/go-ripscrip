@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/samuel/ripscrip/ripscrip"
+	"samuelks.com/ripscrip"
 )
 
 // baudRates are the speeds a modem of the era would actually run at, used by

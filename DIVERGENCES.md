@@ -8,7 +8,7 @@ disagree, this file records which is right and why.
 Reproduce the comparison with PabloDraw installed:
 
 ```bash
-go test ./ripscrip/ -run TestPabloDrawParity -v
+go test . -run TestPabloDrawParity -v
 ```
 
 The test skips when PabloDraw isn't found; set `$PABLODRAW` to point at it.
@@ -23,7 +23,7 @@ leaves white at 252, which isn't how the colors looked on a screen.
 
 ## Deliberate divergences
 
-These are listed in `pabloDivergences` in `ripscrip/pablodraw_test.go`, which
+These are listed in `pabloDivergences` in `pablodraw_test.go`, which
 fails if one of them starts matching — a divergence that quietly disappears means
 the reasoning below no longer holds.
 

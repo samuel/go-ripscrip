@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"testing"
 
-	"github.com/samuel/ripscrip/bgifont"
-	"github.com/samuel/ripscrip/bgifont/stockfonts"
+	"samuelks.com/ripscrip/bgifont"
+	"samuelks.com/ripscrip/bgifont/stockfonts"
 )
 
 func TestLoad(t *testing.T) {

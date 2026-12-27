@@ -7,8 +7,8 @@ import (
 	"io"
 	"io/fs"
 
-	"github.com/samuel/ripscrip/bgifont"
-	"github.com/samuel/ripscrip/bgifont/stockfonts"
+	"samuelks.com/ripscrip/bgifont"
+	"samuelks.com/ripscrip/bgifont/stockfonts"
 )
 
 // The stroke fonts come from stockfonts, which owns the only copy. This embed is
