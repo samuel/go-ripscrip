@@ -19,30 +19,6 @@ func NewWriter(w io.Writer) *Writer {
 	}
 }
 
-// func (w *Writer) Flush() error {
-//	if len(w.b) != 0 {
-//		if !strings.HasPrefix(line, "!|") {
-//			return &RawText{Text: line}, nil
-//		}
-//	}
-//	return nil
-// }
-
-// !|1K|*|W00|c0F|=00000001|R281JF87S|#|#|#
-
-// // KillMouseFields destroys all previously defined hot mouse regions.
-// //
-// // This command will "forget" all Mouse Regions.  Use it at the beginning
-// // of each Scene, so that one scene's Mouse Regions don't get used in
-// // another.
-// func (w *Writer) KillMouseFields() error {
-//	return w.command("1K")
-// }
-//
-// func (w *Writer) Line(x1, y1, x2, y2 int) error {
-//
-// }
-
 // Command writes a command. It returns an error, and writes nothing, for a command
 // that wouldn't read back the same.
 func (w *Writer) Command(cmd Command) error {
@@ -113,12 +89,12 @@ func encodeValue(field reflect.Value, size int) (string, error) {
 		return escapeText(field.String()), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if size <= 0 {
-			return "", errors.New("missing valid MegaNum size >= 0")
+			return "", errMegaNumSize
 		}
 		return encodeMegaNum(int(field.Int()), size)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		if size <= 0 {
-			return "", errors.New("missing valid MegaNum size >= 0")
+			return "", errMegaNumSize
 		}
 		return encodeMegaNum(int(field.Uint()), size)
 	case reflect.Array:

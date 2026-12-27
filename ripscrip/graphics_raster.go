@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"math"
 	"slices"
-	"sort"
 )
 
 type rasterContext struct {
@@ -307,14 +306,12 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 	if lXDelta < 0 {
 		lXDelta = -lXDelta
 	}
-	// var drawUpdates = updates ?? new List<Rectangle>();
-
 	var offset int
 	switch {
 	case lXDelta == 0:
-		rc.fillY(x1, minInt(y1, y2), lYDelta+1, &offset)
+		rc.fillY(x1, min(y1, y2), lYDelta+1, &offset)
 	case lYDelta == 0:
-		rc.fillX(y1, minInt(x1, x2), lXDelta+1, &offset)
+		rc.fillX(y1, min(x1, x2), lXDelta+1, &offset)
 	case lXDelta >= lYDelta:
 		lAdvance := 1
 		var pos Point
@@ -355,7 +352,7 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 		pos.X += lStartLength
 		pos.Y += lAdvance
 
-		for lCount := 0; lCount < lYDelta-1; lCount++ {
+		for range lYDelta - 1 {
 			lRunLength := lWholeStep
 			lError += lAdjUp
 			if lError > 0 {
@@ -404,7 +401,7 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 		pos.Y += lStartLength
 		pos.X += lAdvance
 
-		for lCount := 0; lCount < (lXDelta - 1); lCount++ {
+		for range lXDelta - 1 {
 			lRunLength := lWholeStep
 			lError += lAdjUp
 			if lError > 0 {
@@ -418,32 +415,7 @@ func (rc *rasterContext) DrawLine(x1, y1, x2, y2 int) {
 		}
 		rc.fillY(pos.X, pos.Y, lEndLength, &offset)
 	}
-	// if (updates == null)
-	//	UpdateRegion(drawUpdates);
 }
-
-// func (rc *rasterContext) DrawLine(x0, y0, x1, y1 int) {
-//	if rc.lineWidth == 1 {
-//		if x0 == x1 && y0 == y1 {
-//			setPixel(rc.im, x0, y0, rc.fgColor)
-//		} else if rc.linePattern == 0xffff {
-//			drawLine(rc.im, x0, y0, x1, y1, rc.fgColor)
-//		} else {
-//			drawPatternedLine(rc.im, x0, y0, x1, y1, bitPattern(rc.linePattern, rc.fgColor, color.RGBA{}))
-//		}
-//	} else {
-//		sideWidth := float64(rc.lineWidth) / 2
-//		if x0 == x1 && y0 == y1 {
-//			// TODO: what does lineWidth do here?
-//			setPixel(rc.im, x0, y0, rc.fgColor)
-//		} else if rc.linePattern == 0xffff {
-//			drawVarThickLine(rc.im, x0, y0, x1, y1, fixedWidth(sideWidth), fixedWidth(sideWidth), rc.fgColor)
-//		} else {
-//			log.Printf("Pattern not supported for line thickness > 1")
-//			drawVarThickLine(rc.im, x0, y0, x1, y1, fixedWidth(sideWidth), fixedWidth(sideWidth), rc.fgColor)
-//		}
-//	}
-// }
 
 func (rc *rasterContext) DrawFilledPolygon(points []Point) {
 	if len(points) <= 1 {
@@ -464,7 +436,7 @@ func (rc *rasterContext) DrawFilledPolygon(points []Point) {
 			y := i - 1
 			if len(row) != 0 {
 				slices.Sort(row)
-				on := false
+				var on bool
 				lastx := -1
 				for _, curx := range row {
 					if on {
@@ -513,7 +485,6 @@ func (rc *rasterContext) fillX(y, startx, count int, offset *int) {
 	*offset += inc * (endx - startx + 1)
 
 	for x := drawStart; x <= drawEnd; x++ {
-		// if lineStyleBits[Math.Abs(offset % lineStyleBits.Length)] {
 		if rc.linePattern>>(15-(pat&15))&1 != 0 {
 			for cy := starty; cy <= endy; cy++ {
 				rc.setPixel(x, cy, rc.fgColor)
@@ -550,7 +521,6 @@ func (rc *rasterContext) fillY(x, starty, count int, offset *int) {
 	*offset += endy - starty + 1
 
 	for y := drawStart; y <= drawEnd; y++ {
-		// if (lineStyleBits[Math.Abs(offset++ % lineStyleBits.Length)]) {
 		if rc.linePattern>>(15-(pat&15))&1 != 0 {
 			for cx := startx; cx <= endx; cx++ {
 				rc.setPixel(cx, y, rc.fgColor)
@@ -563,6 +533,8 @@ func (rc *rasterContext) fillY(x, starty, count int, offset *int) {
 	}
 }
 
+// DrawPolygon draws lines between the points. The lines share their end points, which
+// are drawn twice, so that XOR leaves gaps at the corners. PabloDraw does the same.
 func (rc *rasterContext) DrawPolygon(points []Point, closed bool) {
 	if len(points) == 0 {
 		return
@@ -575,7 +547,6 @@ func (rc *rasterContext) DrawPolygon(points []Point, closed bool) {
 	if closed {
 		rc.DrawLine(lastPoint.X, lastPoint.Y, points[0].X, points[0].Y)
 	}
-	// TODO: corners of lines shouldn't overlap as that will affect drawing modes like XOR
 }
 
 func (rc *rasterContext) DrawRectangle(x0, y0, x1, y1 int) {
@@ -585,11 +556,9 @@ func (rc *rasterContext) DrawRectangle(x0, y0, x1, y1 int) {
 	if y0 > y1 {
 		y0, y1 = y1, y0
 	}
-	// TODO: clipping for optimization
-	// TODO: optimize for lines
 	// Drawn as four lines so the line pattern and thickness apply, which the
 	// spec marks RIP_RECTANGLE as using.
-	// TODO: corners of lines shouldn't overlap as that will affect drawing modes like XOR
+	// The corners are drawn twice, as in DrawPolygon.
 	rc.DrawLine(x0, y0, x1, y0)
 	rc.DrawLine(x1, y0, x1, y1)
 	rc.DrawLine(x1, y1, x0, y1)
@@ -626,18 +595,6 @@ func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 			}
 		}
 	}
-}
-
-// func (rc *rasterContext) fillColorForXY(x, y int) byte {
-// 	if (rc.fillPattern[y&7]>>(7-(x&7)))&1 == 0 {
-// 		return rc.bgColor
-// 	}
-// 	return rc.fillColor
-// }
-
-//nolint:revive // currently a no-op so the arguments are not used
-func (rc *rasterContext) DrawRoundedRectangle(x, y, width, height, r float64) {
-	panic("TODO")
 }
 
 // DrawText draws at the current position, for RIP_TEXT. Stroke glyphs are drawn
@@ -839,8 +796,8 @@ func (rc *rasterContext) GetImage(x0, y0, x1, y1 int) *image.Paletted {
 	// invisible on screen and fatal later: RIP_FILL takes a border color by index,
 	// so a boundary pasted back under the wrong index stops stopping the fill.
 	clip := rc.clipRect()
-	for y := maxInt(y0, clip.Min.Y); y <= minInt(y1, clip.Max.Y-1); y++ {
-		for x := maxInt(x0, clip.Min.X); x <= minInt(x1, clip.Max.X-1); x++ {
+	for y := max(y0, clip.Min.Y); y <= min(y1, clip.Max.Y-1); y++ {
+		for x := max(x0, clip.Min.X); x <= min(x1, clip.Max.X-1); x++ {
 			im.SetColorIndex(x-x0, y-y0, rc.im.ColorIndexAt(x, y))
 		}
 	}
@@ -952,13 +909,13 @@ func (rc *rasterContext) inClip(x, y int) bool {
 // result is empty (lo > hi) when the span lies outside.
 func (rc *rasterContext) clipXSpan(x0, x1 int) (lo, hi int) {
 	clip := rc.clipRect()
-	return maxInt(x0, clip.Min.X), minInt(x1, clip.Max.X-1)
+	return max(x0, clip.Min.X), min(x1, clip.Max.X-1)
 }
 
 // clipYSpan is clipXSpan for the y axis.
 func (rc *rasterContext) clipYSpan(y0, y1 int) (lo, hi int) {
 	clip := rc.clipRect()
-	return maxInt(y0, clip.Min.Y), minInt(y1, clip.Max.Y-1)
+	return max(y0, clip.Min.Y), min(y1, clip.Max.Y-1)
 }
 
 func scanLines(startIndex, endIndex int, rows [][]int, points []Point, full bool) {
@@ -980,7 +937,7 @@ func scanLine(start, end Point, rows [][]int, full bool) {
 		if start.Y > end.Y {
 			minX = end.X
 		}
-		posY := minInt(start.Y, end.Y)
+		posY := min(start.Y, end.Y)
 
 		posY++
 		for count := 1; count < ydelta; count++ {
@@ -998,10 +955,10 @@ func scanLine(start, end Point, rows [][]int, full bool) {
 }
 
 func (rc *rasterContext) fillScan(rows [][]int) {
-	for y := 0; y < len(rows)-2; y++ {
+	for y := range len(rows) - 2 {
 		row := rows[y+1]
 		if len(row) != 0 {
-			sort.Ints(row)
+			slices.Sort(row)
 			rc.DrawFilledRectangle(row[0], y, row[len(row)-1], y)
 		}
 	}
@@ -1024,8 +981,8 @@ func (rc *rasterContext) scanEllipse(x, y, startAngle, endAngle, radiusx, radius
 		startAngle, endAngle = endAngle, startAngle
 	}
 
-	radiusx = maxInt(1, radiusx)
-	radiusy = maxInt(1, radiusy)
+	radiusx = max(1, radiusx)
+	radiusy = max(1, radiusy)
 
 	diameterx := radiusx * 2
 	diametery := radiusy * 2
@@ -1035,7 +992,7 @@ func (rc *rasterContext) scanEllipse(x, y, startAngle, endAngle, radiusx, radius
 	er := stopx + stopy + b1*diameterx*diameterx  // error of 1 step
 
 	xoffset := radiusx
-	yoffset := 0
+	var yoffset int
 	incx := 8 * diameterx * diameterx
 	incy := 8 * diametery * diametery
 

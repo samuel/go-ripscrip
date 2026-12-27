@@ -6,13 +6,13 @@ import (
 )
 
 // renderPixelCount renders a RIP fragment and counts the non-background pixels.
-func renderPixelCount(t *testing.T, in string) int {
+func renderPixelCount(t *testing.T, in string, opts ...Option) int {
 	t.Helper()
-	img, err := Render(strings.NewReader(in))
+	img, err := Render(strings.NewReader(in), opts...)
 	if err != nil {
 		t.Fatalf("Render(%q): %s", in, err)
 	}
-	n := 0
+	var n int
 	for _, b := range img.Pix {
 		if b != 0 {
 			n++
@@ -94,7 +94,7 @@ func TestDrawTextRawBytes(t *testing.T) {
 	}
 }
 
-// TestDrawRectangleLineStyle checks that a rectangle honours the line thickness
+// TestDrawRectangleLineStyle checks that a rectangle honors the line thickness
 // and pattern, which it ignored while it plotted pixels directly.
 func TestDrawRectangleLineStyle(t *testing.T) {
 	const rect = "|R05052S2S"
@@ -123,7 +123,7 @@ func TestDrawFilledPolygonOffscreenVertex(t *testing.T) {
 		rc.SetFillColor(2)
 		rc.SetFGColor(1)
 		rc.DrawFilledPolygon(rotated)
-		n := 0
+		var n int
 		for _, b := range rc.Image().Pix {
 			if b != 0 {
 				n++

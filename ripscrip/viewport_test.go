@@ -544,15 +544,15 @@ func TestRenderViewportCommand(t *testing.T) {
 	const clipped = "!|v00002R2R|L05052S2S"
 
 	t.Run("inert by default", func(t *testing.T) {
-		withOpt := renderCount(t, clipped, WithViewport(true))
-		noOpt := renderCount(t, clipped)
+		withOpt := renderPixelCount(t, clipped, WithViewport(true))
+		noOpt := renderPixelCount(t, clipped)
 		if withOpt >= noOpt {
 			t.Errorf("viewport on drew %d px and off drew %d px; on should draw fewer", withOpt, noOpt)
 		}
 	})
 
 	t.Run("disabled by all zero parameters", func(t *testing.T) {
-		if n := renderCount(t, "!|v00000000|L05052S2S", WithViewport(true)); n != 0 {
+		if n := renderPixelCount(t, "!|v00000000|L05052S2S", WithViewport(true)); n != 0 {
 			t.Errorf("a disabled viewport drew %d px, expected 0", n)
 		}
 	})
@@ -574,7 +574,7 @@ func TestRenderViewportCommand(t *testing.T) {
 	})
 
 	t.Run("reset restores the full screen", func(t *testing.T) {
-		if n := renderCount(t, "!|v00000000|*|L05052S2S", WithViewport(true)); n == 0 {
+		if n := renderPixelCount(t, "!|v00000000|*|L05052S2S", WithViewport(true)); n == 0 {
 			t.Error("expected RIP_RESET_WINDOWS to re-enable drawing")
 		}
 	})
@@ -594,21 +594,6 @@ func TestRenderViewportCommand(t *testing.T) {
 			t.Errorf("pixel outside the erased viewport = %d, expected it left alone", got)
 		}
 	})
-}
-
-func renderCount(t *testing.T, in string, opts ...Option) int {
-	t.Helper()
-	img, err := Render(strings.NewReader(in), opts...)
-	if err != nil {
-		t.Fatalf("Render(%q): %s", in, err)
-	}
-	var n int
-	for _, b := range img.Pix {
-		if b != 0 {
-			n++
-		}
-	}
-	return n
 }
 
 // TestLinePatternPhaseAcrossClip checks that the line pattern is anchored to the

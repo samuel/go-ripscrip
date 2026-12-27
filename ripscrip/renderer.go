@@ -85,9 +85,7 @@ func WithLenient(enabled bool) Option {
 }
 
 type Renderer struct {
-	// p    *Parser
-	gc GraphicsContext
-	// done bool
+	gc        GraphicsContext
 	clipboard *image.Paletted
 	opts      options
 }
@@ -123,8 +121,7 @@ func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
 			return r.gc.Image(), nil
 		}
 		cmd, err := p.Command()
-		var syntaxErr SyntaxError
-		if r.opts.lenient && errors.As(err, &syntaxErr) {
+		if syntaxErr, ok := errors.AsType[SyntaxError](err); ok && r.opts.lenient {
 			slog.Warn("ripscrip: skipping malformed command", "row", syntaxErr.Row, "error", syntaxErr.Err)
 			continue
 		}
@@ -140,7 +137,6 @@ func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
 }
 
 func (r *Renderer) reset() {
-	// TODO: noop if no drawing since last reset
 	r.clipboard = nil
 	r.gc = newRasterContext(EGAWidth, EGAHeight, 0, append([]color.Color(nil), defaultPalette[:]...))
 }
@@ -229,12 +225,13 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		r.gc.SetFillPattern(cmd.Pattern)
 		r.gc.SetFillColor(byte(clampIndex("fill color", cmd.Color, paletteSize)))
 	case *LineStyle:
-		// TODO: cmd.OffDraw -- though it's not supported by PabloDraw so maybe should be optional
+		// cmd.OffDraw isn't used, as in PabloDraw.
 		switch {
 		case cmd.Style >= 0 && cmd.Style < len(linePatterns):
 			r.gc.SetLinePattern(linePatterns[cmd.Style])
 		case cmd.Style == len(linePatterns):
-			// TODO: PabloDraw reverses the bits and swap the bytes so we do here as well. Make this configurable since this seems to be against spec.
+			// PabloDraw reverses the order of the bits in each byte, which doesn't
+			// follow the spec. Files are drawn to match it.
 			r.gc.SetLinePattern(bits.ReverseBytes16(bits.Reverse16(uint16(cmd.UserPat))))
 		default:
 			slog.Warn("ripscrip: unsupported line style, using solid", "style", cmd.Style)
@@ -245,22 +242,15 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	// Text
 
 	case *FontStyle:
-		if cmd.Size < 1 {
-			cmd.Size = 1
-		} else if cmd.Size > 10 {
-			cmd.Size = 10
-		}
 		r.gc.SetTextStyle(cmd.Font, cmd.Direction, cmd.Size)
 	case *TextXY:
 		r.gc.DrawTextXY(cmd.X, cmd.Y, cmd.Text)
 	case *Text:
 		r.gc.DrawText(cmd.Text)
+	// Formatted text regions aren't drawn.
 	case *BeginText:
-		// TODO: support this?
 	case *EndText:
-		// TODO: support this?
 	case *RegionText:
-		// TODO: support this?
 
 	// Drawing
 
@@ -301,8 +291,6 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		// ratio correction DrawCircle applies.
 		r.gc.DrawArc(cmd.XCenter, cmd.YCenter, cmd.Radius, cmd.StartAngle, cmd.EndAngle)
 	case *Oval:
-		// DrawEllipticalArc covers both the full 0-360 ellipse and the
-		// start == end "draw nothing" case.
 		r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)
 	case *OvalArc:
 		r.gc.DrawEllipticalArc(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius, cmd.StartAngle, cmd.EndAngle)

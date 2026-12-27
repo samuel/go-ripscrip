@@ -9,16 +9,8 @@ type InvalidFontError struct {
 	Reason string
 }
 
-type UnsupportedFontError struct {
-	Reason string
-}
-
 func (e InvalidFontError) Error() string {
 	return "bgifont: invalid font, " + e.Reason
-}
-
-func (e UnsupportedFontError) Error() string {
-	return "bgifont: unsupported font, " + e.Reason
 }
 
 type Font struct {
@@ -48,10 +40,6 @@ type Stroke struct {
 }
 
 var magic = [8]byte{'P', 'K', 8, 8, 'B', 'G', 'I', ' '}
-
-// type header struct {
-// 	magic [8]byte
-// }
 
 func Load(r io.Reader) (*Font, error) {
 	buf, err := io.ReadAll(r)
@@ -161,7 +149,7 @@ func (f *Font) Height() int {
 }
 
 func (f *Font) TextSize(s string, size int, vertical bool) (width, height int) {
-	w := 0
+	var w int
 	// Iterate bytes, not runes: callers pass raw code page text, not UTF-8.
 	for i := range len(s) {
 		ch := f.Characters[s[i]]
@@ -169,8 +157,8 @@ func (f *Font) TextSize(s string, size int, vertical bool) (width, height int) {
 			w += ch.Width
 		}
 	}
-	width = w * scaleup[size] / scaledown[size]
-	height = (f.Height() + absInt(f.OriginToBottomDescender) + 1) * scaleup[size] / scaledown[size]
+	width = scale(w, size)
+	height = scale(f.Height()+absInt(f.OriginToBottomDescender)+1, size)
 	if vertical {
 		width, height = height, width
 	}
@@ -196,7 +184,7 @@ func (c *Character) YRange() (ymin, ymax int) {
 
 func decodeCharacter(d []byte, width int) (*Character, error) {
 	var strokes []Stroke
-	complete := false
+	var complete bool
 decodeLoop:
 	for i := 0; i < len(d)-1; i += 2 {
 		b1, b2 := d[i], d[i+1]
@@ -219,8 +207,8 @@ decodeLoop:
 			complete = true
 			break decodeLoop
 		case 0b01:
-			// Do scan
-			// TODO: ?? what is this ??
+			// Do scan. The stock fonts contain a few of these. What they should do
+			// isn't documented, so they are ignored.
 		case 0b10:
 			// Move the pointer to (x,y)
 			strokes = append(strokes, Stroke{Draw: false, X: x, Y: y})

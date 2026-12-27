@@ -16,7 +16,8 @@ Conversion is `PabloDraw --convert x.rip --out x.png`, which emits 640x350 RGB â
 the same geometry this package renders. Comparison uses the golden tests'
 tolerance of 10 per channel, which absorbs the palette difference: PabloDraw
 scales the EGA palette by 4 (0/84/168/252) where this package uses 255/3
-(0/85/170/255).
+(0/85/170/255). Scaling by 4 probably comes from the 6-bit values of a VGA palette. It
+leaves white at 252, which isn't how the colors looked on a screen.
 
 **Current state: 91 of 100 corpus files match pixel-for-pixel.**
 

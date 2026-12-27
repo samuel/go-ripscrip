@@ -27,26 +27,27 @@ type font interface {
 	TextSize(s string, size int, vertical bool) (width, height int)
 }
 
+// bitmapFont is a font of 256 characters, each h bytes with a row of up to 8 pixels
+// per byte.
 type bitmapFont struct {
 	px   []byte
 	w, h int
 }
 
 func (bf *bitmapFont) DrawCharacter(drawer fontDrawer, character byte, x, y, size int, vertical bool) int {
-	// TODO: dimensions other than 8x8
-	char := bf.px[int(character)*8:]
+	char := bf.px[int(character)*bf.h:]
 	if !vertical {
 		if size == 1 {
-			for yi := 0; yi < bf.h; yi++ {
-				for xi := 0; xi < bf.w; xi++ {
+			for yi := range bf.h {
+				for xi := range bf.w {
 					if char[yi]&(1<<(7-xi&7)) != 0 {
 						drawer.SetPixel(x+xi, y+yi)
 					}
 				}
 			}
 		} else {
-			for yi := 0; yi < bf.h*size; yi++ {
-				for xi := 0; xi < bf.w*size; xi++ {
+			for yi := range bf.h * size {
+				for xi := range bf.w * size {
 					if char[yi/size]&(1<<(7-(xi/size)&7)) != 0 {
 						drawer.SetPixel(x+xi, y+yi)
 					}
@@ -55,16 +56,16 @@ func (bf *bitmapFont) DrawCharacter(drawer fontDrawer, character byte, x, y, siz
 		}
 	} else {
 		if size == 1 {
-			for yi := 0; yi < bf.h; yi++ {
-				for xi := 0; xi < bf.w; xi++ {
+			for yi := range bf.h {
+				for xi := range bf.w {
 					if char[yi]&(1<<(7-xi&7)) != 0 {
 						drawer.SetPixel(x+yi, y-xi)
 					}
 				}
 			}
 		} else {
-			for yi := 0; yi < bf.h*size; yi++ {
-				for xi := 0; xi < bf.w*size; xi++ {
+			for yi := range bf.h * size {
+				for xi := range bf.w * size {
 					if char[yi/size]&(1<<(7-(xi/size)&7)) != 0 {
 						drawer.SetPixel(x+yi, y-xi)
 					}
@@ -159,5 +160,8 @@ func loadBitmapFontReader(r io.Reader, w, h int) (*bitmapFont, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &bitmapFont{px: b, w: w, h: h}, err
+	if w > 8 || len(b) != 256*h {
+		return nil, fmt.Errorf("%d bytes is not a font of 256 characters of %dx%d, up to 8 wide", len(b), w, h)
+	}
+	return &bitmapFont{px: b, w: w, h: h}, nil
 }

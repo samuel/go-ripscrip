@@ -31,7 +31,7 @@ func TestRenderLongLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render of a 180 KB line: %s", err)
 	}
-	n := 0
+	var n int
 	for _, b := range img.Pix {
 		if b != 0 {
 			n++

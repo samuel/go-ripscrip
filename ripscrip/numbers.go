@@ -1,6 +1,15 @@
 package ripscrip
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
+
+// errMegaNumSize is a bad struct tag, not bad input.
+var errMegaNumSize = errors.New("missing valid MegaNum size > 0")
+
+// Numbers are encoded as MegaNums, which are base 36. RIPscrip 2.0 adds UltraNums,
+// which are base 64 and aren't supported.
 
 func encodeMegaNum(value, size int) (string, error) {
 	if value < 0 {
@@ -39,11 +48,3 @@ func decodeMegaNum(mn string) (int, error) {
 	}
 	return v, nil
 }
-
-// TODO: UltraNums
-// The second method of numeric encoding was introduced in RIPscrip 2.0. It has been called
-// UltraNum, and is based around a base-64 encoding scheme. Similar to MegaNums, UltraNums use
-// the same 36 characters for the lower part of the encoding spectrum. The next sequences of
-// encoded values are the lowercase letters 'a' through 'z' and the symbols '#' and '&'. This
-// provides for 64 separate values that can be encoded into a single byte of data. This allows
-// you to store even larger numbers in a smaller space than MegaNums permitted.

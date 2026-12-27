@@ -2,7 +2,6 @@ package ripscrip
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -230,7 +229,7 @@ func endOfCommand(s string, start int) int {
 
 // trailingBackslashes returns the length of the run of backslashes at the end of s.
 func trailingBackslashes(s string) int {
-	n := 0
+	var n int
 	for n < len(s) && s[len(s)-1-n] == '\\' {
 		n++
 	}
@@ -255,7 +254,7 @@ func decodeCommand(line string) (Command, int, error) {
 	if line == "W0" || strings.HasPrefix(line, "W0|") {
 		return &SetWriteMode{Mode: WriteModeNormal}, 3, nil
 	}
-	ix := 0
+	var ix int
 	for ; ix < 9; ix++ {
 		if len(line) <= ix || (line[ix] < '0' || line[ix] > '9') {
 			break
@@ -350,7 +349,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		// Scan to the unescaped '|' that ends the field, unescaping as we go so
 		// an escaped separator is neither a terminator nor left in the result.
 		var sb strings.Builder
-		ix := 0
+		var ix int
 		for ix < len(line) {
 			c := line[ix]
 			if c == '|' {
@@ -370,7 +369,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		line = line[ix:]
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if size <= 0 {
-			return 0, errors.New("missing valid MegaNum size >= 0")
+			return 0, errMegaNumSize
 		}
 		v, err := decodeMegaNumPrefix(line, size)
 		if err != nil {
@@ -380,7 +379,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		line = line[size:]
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		if size <= 0 {
-			return 0, errors.New("missing valid MegaNum size >= 0")
+			return 0, errMegaNumSize
 		}
 		v, err := decodeMegaNumPrefix(line, size)
 		if err != nil {
@@ -391,9 +390,9 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 	case reflect.Array:
 		n := field.Len()
 
-		// TODO: support arrays of things other than ints
+		// Only arrays of integers are used by the command structs.
 		if size <= 0 {
-			return 0, errors.New("missing valid MegaNum size >= 0")
+			return 0, errMegaNumSize
 		}
 		for i := range n {
 			v, err := decodeMegaNumPrefix(line, size)
@@ -429,11 +428,7 @@ func decodeValue(field reflect.Value, size int, line string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if field.Kind() == reflect.Pointer {
-			field.Set(reflect.ValueOf(v))
-		} else {
-			field.Set(reflect.ValueOf(v).Elem())
-		}
+		field.Set(reflect.ValueOf(v).Elem())
 		line = line[n:]
 	default:
 		return 0, fmt.Errorf("invalid command argument field type %s", field.Kind())

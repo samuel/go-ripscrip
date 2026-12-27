@@ -31,39 +31,9 @@ func roundToInt(val float64) int {
 	return int(val)
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-// func clampInt(v, min, max int) int {
-// 	if v < min {
-// 		return min
-// 	}
-// 	if v > max {
-// 		return max
-// 	}
-// 	return v
-// }
-
 func absInt(v int) int {
 	if v < 0 {
 		return -v
 	}
 	return v
 }
-
-// func signInt(v int) int {
-// 	if v < 0 {
-// 		return -1
-// 	}
-// 	return 1
-// }

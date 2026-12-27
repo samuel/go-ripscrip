@@ -270,16 +270,14 @@ func compareImageToFile(img image.Image, filename string) (dfImg, flImg image.Im
 		return nil, nil, fmt.Errorf("bounds mismatch: %v != %v", img.Bounds(), img2.Bounds())
 	}
 	diffImg := image.NewRGBA(img.Bounds())
-	diff := false
-	for y := 0; y < img.Bounds().Dy(); y++ {
-		for x := 0; x < img.Bounds().Dx(); x++ {
+	var diff bool
+	for y := range img.Bounds().Dy() {
+		for x := range img.Bounds().Dx() {
 			c1 := img.At(x, y)
 			c2 := img2.At(x, y)
 			if cmpColor(c1, c2) {
 				diffImg.Set(x, y, color.Black)
 			} else {
-				//nolint:gocritic
-				// fmt.Printf("color mismatch at %d,%d: %v != %v\n", x, y, c1, c2)
 				c := color.RGBA{R: 0, G: 255, B: 0, A: 255}
 				if colorIsZero(c1) {
 					c = color.RGBA{R: 255, G: 0, B: 0, A: 255}

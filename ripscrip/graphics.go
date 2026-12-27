@@ -1,7 +1,6 @@
 package ripscrip
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 )
@@ -24,15 +23,6 @@ const (
 	TextDirectionVertical   TextDirection = 1
 )
 
-// FontNotFoundError is returned when a font family is not found.
-type FontNotFoundError struct {
-	Family string
-}
-
-func (e FontNotFoundError) Error() string {
-	return fmt.Sprintf("font family %q not found", e.Family)
-}
-
 type GraphicsContext interface {
 	BGColor() byte
 	Clear(color byte)
@@ -51,11 +41,9 @@ type GraphicsContext interface {
 	DrawOvalPieSlice(x, y, startAngle, endAngle, rx, ry int)
 	DrawPolygon(points []Point, closed bool)
 	DrawRectangle(x0, y0, x1, y1 int)
-	DrawRoundedRectangle(x, y, width, height, r float64)
 	DrawText(s string)
 	DrawTextXY(x, y int, s string)
 	MoveTo(x, y int)
-	LineTo(x, y int)
 	Flood(x, y int, border byte)
 	GetImage(x0, y0, x1, y1 int) *image.Paletted
 	Image() *image.Paletted

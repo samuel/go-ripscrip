@@ -1,16 +1,16 @@
 package bgifont
 
-type Direction int
-
-const (
-	DirectionHorizontal Direction = 0
-	DirectionVertical   Direction = 1
-)
-
 var (
 	scaleup   = []int{1, 6, 2, 3, 1, 4, 5, 2, 5, 3, 4}
 	scaledown = []int{1, 10, 3, 4, 1, 3, 3, 1, 2, 1, 1}
 )
+
+// scale scales v for a character size. The sizes are 0 to 10, where 0 and 4 are
+// unscaled, and any other size is treated as the nearest of them.
+func scale(v, size int) int {
+	size = max(0, min(size, len(scaleup)-1))
+	return v * scaleup[size] / scaledown[size]
+}
 
 type Drawer interface {
 	MoveTo(x, y int)
@@ -29,15 +29,15 @@ func (f *Font) DrawCharacter(drawer Drawer, character byte, x, y, size int, vert
 }
 
 func (f *Character) ScaledWidth(size int) int {
-	return f.Width * scaleup[size] / scaledown[size]
+	return scale(f.Width, size)
 }
 
 func (f *Character) Draw(font *Font, drawer Drawer, x, y, size int, vertical bool) {
-	var height = font.Height() * scaleup[size] / scaledown[size]
+	var height = scale(font.Height(), size)
 	if !vertical {
 		for _, stroke := range f.Strokes {
-			curx := x + (stroke.X * scaleup[size] / scaledown[size])
-			cury := y + height - (stroke.Y * scaleup[size] / scaledown[size])
+			curx := x + scale(stroke.X, size)
+			cury := y + height - scale(stroke.Y, size)
 			if !stroke.Draw {
 				drawer.MoveTo(curx, cury)
 			} else {
@@ -46,8 +46,8 @@ func (f *Character) Draw(font *Font, drawer Drawer, x, y, size int, vertical boo
 		}
 	} else {
 		for _, stroke := range f.Strokes {
-			curx := x + height - (stroke.Y * scaleup[size] / scaledown[size])
-			cury := y - (stroke.X * scaleup[size] / scaledown[size])
+			curx := x + height - scale(stroke.Y, size)
+			cury := y - scale(stroke.X, size)
 			if !stroke.Draw {
 				drawer.MoveTo(curx, cury)
 			} else {

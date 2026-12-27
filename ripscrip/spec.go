@@ -14,14 +14,9 @@ type commandKey struct {
 	cmd   byte
 }
 
-// type argument struct {
-// 	name string
-// 	size int
-// }
-
 type commandInfo struct {
 	name            string
-	function        string
+	function        string // description from the spec, for reference only
 	usesDrawColor   bool
 	usesLinePattern bool
 	usesLineThick   bool
@@ -34,6 +29,9 @@ type commandInfo struct {
 }
 
 // Command is a RIPScrip command.
+//
+// Numeric fields have the fixed widths of version 1.54. The variable coordinate size
+// of RIPscrip 2.0 isn't supported.
 type Command any
 
 // RawText is any text that is not a RIPScrip command.
@@ -172,37 +170,37 @@ type Move struct {
 }
 
 type PolyLine struct {
-	Points []Point `ripscrip:"2"` // TODO: XY size
+	Points []Point `ripscrip:"2"`
 }
 
 type Oval struct {
-	XCenter, YCenter     int `ripscrip:"2"` // TODO: XY size
+	XCenter, YCenter     int `ripscrip:"2"`
 	StartAngle, EndAngle int `ripscrip:"2"`
-	XRadius, YRadius     int `ripscrip:"2"` // TODO: XY size
+	XRadius, YRadius     int `ripscrip:"2"`
 }
 
 type Arc struct {
-	XCenter, YCenter     int `ripscrip:"2"` // TODO: XY size
+	XCenter, YCenter     int `ripscrip:"2"`
 	StartAngle, EndAngle int `ripscrip:"2"`
-	Radius               int `ripscrip:"2"` // TODO: XY size
+	Radius               int `ripscrip:"2"`
 }
 
 type OvalArc struct {
-	XCenter, YCenter     int `ripscrip:"2"` // TODO: XY size
+	XCenter, YCenter     int `ripscrip:"2"`
 	StartAngle, EndAngle int `ripscrip:"2"`
-	XRadius, YRadius     int `ripscrip:"2"` // TODO: XY size
+	XRadius, YRadius     int `ripscrip:"2"`
 }
 
 type PieSlice struct {
-	X, Y                 int `ripscrip:"2"` // TODO: XY size
+	X, Y                 int `ripscrip:"2"`
 	StartAngle, EndAngle int `ripscrip:"2"`
 	Radius               int `ripscrip:"2"`
 }
 
 type OvalPieSlice struct {
-	X, Y                 int `ripscrip:"2"` // TODO: XY size
+	X, Y                 int `ripscrip:"2"`
 	StartAngle, EndAngle int `ripscrip:"2"`
-	XRadius, YRadius     int `ripscrip:"2"` // TODO: XY size
+	XRadius, YRadius     int `ripscrip:"2"`
 }
 
 type Circle struct {
@@ -237,7 +235,7 @@ type FilledPolygon struct {
 }
 
 type Point struct {
-	X, Y int `ripscrip:"2"` // TODO: XY size
+	X, Y int `ripscrip:"2"`
 }
 
 // func (p Point) pt() image.Point {
@@ -255,7 +253,7 @@ func (p Point) Add(q Point) Point {
 }
 
 type Pixel struct {
-	X, Y int `ripscrip:"2"` // TODO: XY size
+	X, Y int `ripscrip:"2"`
 }
 
 type WriteMode int
@@ -278,7 +276,7 @@ type SetWriteMode struct {
 }
 
 type TextVariable struct {
-	// TODO: how to encode this properly? It shows up as "$NAME$"
+	// Name is the part between the dollar signs in "$NAME$".
 	Name string
 }
 
@@ -915,7 +913,6 @@ type structFieldInfo struct {
 	name  string
 	index int
 	size  int
-	// countFieldIndex int
 }
 
 type structInfo struct {
@@ -947,7 +944,7 @@ func infoForStruct(structType reflect.Type) *structInfo {
 	}
 
 	sm = &structInfo{}
-	for i := 0; i < structType.NumField(); i++ {
+	for i := range structType.NumField() {
 		field := structType.Field(i)
 		if field.PkgPath != "" && !field.Anonymous {
 			continue

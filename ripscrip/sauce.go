@@ -83,7 +83,7 @@ const (
 	// in the file.
 	SauceFileTypeCharacterPCBoard SauceFileType = 4
 	// A file with AVATAR and ANSi color codes and cursor positioning.
-	SauceFileTypeCharavterAVATAR SauceFileType = 5
+	SauceFileTypeCharacterAVATAR SauceFileType = 5
 )
 
 const (
@@ -161,7 +161,6 @@ func findSauce(data []byte, atEOF bool) (start, record int, more bool) {
 }
 
 func parseSauce(l string) *Sauce {
-	// TODO: parse data and file type and tinfo + flags into structured format.
 	return &Sauce{
 		ID:       l[:5],
 		Version:  [2]byte{l[5], l[6]},
