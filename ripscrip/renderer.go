@@ -19,6 +19,9 @@ var ErrNoMore = errors.New("ripscrip: no more")
 // paletteSize is the number of colors in the drawing palette.
 const paletteSize = len(defaultPalette)
 
+// noBorder is a flood fill border color that no pixel has.
+const noBorder = 0xff
+
 // clampIndex limits v to [0, n) for use as an index into drawing state.
 //
 // Out-of-range drawing state is logged and clamped rather than returned as an
@@ -140,6 +143,8 @@ func (r *Renderer) reset() {
 // spec but is what testdata/prelog.rip depends on — it sets a dashed style,
 // resets, and then draws a frame whose outlines are solid in the reference.
 // See DIVERGENCES.md.
+//
+// The current position also returns to the origin, as in PabloDraw.
 func (r *Renderer) resetWindows() {
 	r.clipboard = nil
 	for i, c := range defaultPalette {
@@ -148,6 +153,7 @@ func (r *Renderer) resetWindows() {
 	r.gc.SetViewport(image.Rect(0, 0, EGAWidth, EGAHeight))
 	r.gc.Clear(r.gc.BGColor())
 	r.gc.SetLinePattern(linePatterns[0])
+	r.gc.MoveTo(0, 0)
 }
 
 func (r *Renderer) ExecuteCommand(cmd Command) error {
@@ -256,7 +262,13 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	case *Circle:
 		r.gc.DrawCircle(cmd.XCenter, cmd.YCenter, cmd.Radius)
 	case *Fill:
-		r.gc.Flood(cmd.X, cmd.Y, byte(cmd.Border))
+		// A border outside the palette matches no pixel, so the fill covers the
+		// whole viewport. Don't let it wrap to a valid color.
+		border := byte(noBorder)
+		if cmd.Border >= 0 && cmd.Border < paletteSize {
+			border = byte(cmd.Border)
+		}
+		r.gc.Flood(cmd.X, cmd.Y, border)
 	case *FilledOval:
 		r.gc.DrawFilledEllipse(cmd.XCenter, cmd.YCenter, cmd.XRadius, cmd.YRadius)
 	case *FilledPolygon:

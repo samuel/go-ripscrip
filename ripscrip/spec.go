@@ -258,7 +258,7 @@ type Pixel struct {
 	X, Y int `ripscrip:"2"` // TODO: XY size
 }
 
-type WriteMode byte
+type WriteMode int
 
 const (
 	// WriteModeNormal is the default drawing mode (overwrite)

@@ -71,6 +71,41 @@ Confirmed in isolation: `!|*|W0|c0F|L05050A0A` draws its line gray in PabloDraw
 and white here, while `!|*|W00|c0F|L05050A0A` draws white in both. Our reading is
 the one the file's author meant.
 
+### The position after RIP_TEXT_XY — PabloDraw is wrong
+
+*No corpus file affected.*
+
+The spec says RIP_TEXT_XY leaves the drawing position immediately to the right of
+the text, as RIP_TEXT does, so that a following RIP_TEXT continues it. PabloDraw
+does that for RIP_TEXT only. After RIP_TEXT_XY it leaves the position alone with
+the bitmap font, and at the end of the last stroke with the stroke fonts. This
+renderer follows the spec.
+
+### RIP_ERASE_VIEW — PabloDraw ignores it
+
+*No corpus file affected: the two that use it erase an empty canvas.*
+
+The spec says it clears the graphics viewport to the background color, which is
+what this renderer does. PabloDraw draws nothing for it.
+
+### Undefined text directions with RIP_TEXT_XY
+
+*No corpus file affected.*
+
+RIP_FONT_STYLE defines directions 00 and 01. Both implementations draw vertical
+glyphs for any other value, but PabloDraw then places RIP_TEXT_XY text above the
+given point instead of below it. This renderer treats every such value exactly like
+01.
+
+## Where PabloDraw and this renderer depart from the spec
+
+The spec says circles, arcs, ovals and RIP_PIXEL don't use the write mode.
+PabloDraw applies XOR to them, and so does this renderer.
+
+The spec says RIP_FILLED_POLYGON uses the write mode, unlike the other fills. In
+PabloDraw and in this renderer that applies to its outline only; the interior is
+always stored.
+
 ## Known differences, not yet resolved
 
 ### Bezier vertex ties are not reproducible

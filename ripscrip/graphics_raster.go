@@ -596,6 +596,9 @@ func (rc *rasterContext) DrawRectangle(x0, y0, x1, y1 int) {
 	rc.DrawLine(x0, y1, x0, y0)
 }
 
+// DrawFilledRectangle fills a rectangle with the current fill pattern. Every other
+// fill is drawn through it. It ignores the write mode, as PabloDraw does. Only the
+// outline of a filled shape uses it.
 func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 	if x0 > x1 {
 		x0, x1 = x1, x0
@@ -604,37 +607,25 @@ func (rc *rasterContext) DrawFilledRectangle(x0, y0, x1, y1 int) {
 		y0, y1 = y1, y0
 	}
 
-	// Clip the loop bounds rather than plotting pixels setPixel would discard.
-	// The pattern is unaffected: both indices below are pure functions of the
-	// absolute coordinate, so starting at the clipped edge picks the same bits.
+	// Both pattern indices below are pure functions of the absolute coordinate, so
+	// starting at the clipped edge picks the same bits.
 	x0, x1 = rc.clipXSpan(x0, x1)
 	y0, y1 = rc.clipYSpan(y0, y1)
+	if x0 > x1 {
+		return
+	}
 
-	if rc.fillPattern == fillPatterns[1] {
-		for y := y0; y <= y1; y++ {
-			for x := x0; x <= x1; x++ {
-				rc.setPixel(x, y, rc.fillColor)
-			}
-		}
-	} else {
-		for y := y0; y <= y1; y++ {
-			xpatmask := byte(128 >> (x0 & 7))
-			pat := rc.fillPattern[y&7]
-			for x := x0; x <= x1; x++ {
-				if (pat & xpatmask) != 0 {
-					rc.setPixel(x, y, rc.fillColor)
-				} else {
-					rc.setPixel(x, y, rc.bgColor)
-				}
-				xpatmask >>= 1
-				if xpatmask == 0 {
-					xpatmask = 128
-				}
+	for y := y0; y <= y1; y++ {
+		row := rc.im.Pix[y*rc.im.Stride+x0 : y*rc.im.Stride+x1+1]
+		pat := rc.fillPattern[y&7]
+		for i := range row {
+			if pat&(128>>((x0+i)&7)) != 0 {
+				row[i] = rc.fillColor
+			} else {
+				row[i] = rc.bgColor
 			}
 		}
 	}
-
-	// TODO: optimize for lines
 }
 
 // func (rc *rasterContext) fillColorForXY(x, y int) byte {
@@ -653,6 +644,9 @@ func (rc *rasterContext) DrawRoundedRectangle(x, y, width, height, r float64) {
 // with the current line style: at thickness 3 the reference lays down 1336 ink
 // pixels for the same string where a thin one lays 455, and a dashed style dashes
 // the strokes. testdata/no-l.rip depends on it.
+//
+// Vertical text runs upward from the current position, where DrawTextXY places it
+// below the given point.
 func (rc *rasterContext) DrawText(s string) {
 	rc.drawText(rc.curX, rc.curY, s, true)
 }
@@ -663,12 +657,19 @@ func (rc *rasterContext) DrawText(s string) {
 // line style, and it is load bearing: applying the line style here as well
 // thickens the labels in sixteen corpus files that the reference draws thin.
 func (rc *rasterContext) DrawTextXY(x, y int, s string) {
+	if rc.textDirection == TextDirectionVertical {
+		_, height := fonts[rc.font].TextSize(s, rc.charSize, true)
+		y += height
+	}
 	rc.drawText(x, y, s, false)
 }
 
 // drawText renders s with the current font. useLineStyle selects whether the
 // stroke fonts pick up the current line width and pattern; the bitmap font sets
 // pixels directly and is unaffected either way.
+//
+// The current position is left at the end of the text, so that another RIP_TEXT
+// continues it.
 func (rc *rasterContext) drawText(x, y int, s string, useLineStyle bool) {
 	if s == "" {
 		return
@@ -681,10 +682,6 @@ func (rc *rasterContext) drawText(x, y int, s string, useLineStyle bool) {
 	}
 
 	font := fonts[rc.font]
-	_, textHeight := font.TextSize(s, rc.charSize, rc.textDirection == TextDirectionVertical)
-	if rc.textDirection == TextDirectionVertical {
-		y += textHeight
-	}
 	// Iterate bytes, not runes: RIP files hold raw CP437/CP737 text, so decoding
 	// as UTF-8 would turn every byte >= 0x80 into utf8.RuneError.
 	for i := range len(s) {
@@ -698,6 +695,9 @@ func (rc *rasterContext) drawText(x, y int, s string, useLineStyle bool) {
 
 	rc.lineWidth = oldLineWidth
 	rc.linePattern = oldLinePattern
+	// Drawing stroke glyphs moved the position to the end of the last stroke.
+	rc.curX = x
+	rc.curY = y
 }
 
 func (rc *rasterContext) MoveTo(x, y int) {
@@ -884,11 +884,21 @@ func (rc *rasterContext) SetLineWidth(w int) {
 
 func (rc *rasterContext) SetTextStyle(font int, direction TextDirection, size int) {
 	rc.font = clampIndex("font", font, len(fonts))
+	// Any direction other than horizontal is vertical, as in PabloDraw.
+	if direction != TextDirectionHorizontal {
+		direction = TextDirectionVertical
+	}
 	rc.textDirection = direction
 	rc.charSize = max(1, min(10, size))
 }
 
+// SetWriteMode sets how lines, curves, pixels and text combine with the canvas.
+// RIP_WRITE_MODE only defines normal and XOR, so any other mode is normal.
 func (rc *rasterContext) SetWriteMode(mode WriteMode) {
+	if mode != WriteModeNormal && mode != WriteModeXOR {
+		slog.Warn("ripscrip: unsupported write mode, using normal", "mode", mode)
+		mode = WriteModeNormal
+	}
 	rc.writeMode = mode
 }
 
@@ -896,20 +906,16 @@ func (rc *rasterContext) SetPixel(x, y int) {
 	rc.setPixel(x, y, rc.fgColor)
 }
 
+// setPixel plots a pixel using the current write mode. Fills don't use the write
+// mode and store their pixels directly.
 func (rc *rasterContext) setPixel(x, y int, c byte) {
-	if rc.inClip(x, y) {
-		switch rc.writeMode {
-		case WriteModeAND:
-			rc.im.Pix[y*rc.im.Stride+x] &= c
-		case WriteModeOR:
-			rc.im.Pix[y*rc.im.Stride+x] |= c
-		case WriteModeXOR:
-			rc.im.Pix[y*rc.im.Stride+x] ^= c
-		case WriteModeNOT:
-			rc.im.Pix[y*rc.im.Stride+x] &= ^c
-		default:
-			rc.im.Pix[y*rc.im.Stride+x] = c
-		}
+	if !rc.inClip(x, y) {
+		return
+	}
+	if rc.writeMode == WriteModeXOR {
+		rc.im.Pix[y*rc.im.Stride+x] ^= c
+	} else {
+		rc.im.Pix[y*rc.im.Stride+x] = c
 	}
 }
 
@@ -1001,9 +1007,12 @@ func (rc *rasterContext) fillScan(rows [][]int) {
 	}
 }
 
+// drawScan plots the recorded points. The scan converters record some points more
+// than once, and plotting those twice would erase them in XOR mode.
 func (rc *rasterContext) drawScan(rows [][]int) {
 	for i, row := range rows {
-		for _, x := range row {
+		slices.Sort(row)
+		for _, x := range slices.Compact(row) {
 			rc.SetPixel(x, i-1)
 		}
 	}

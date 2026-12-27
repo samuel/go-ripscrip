@@ -42,6 +42,56 @@ var pabloDivergences = []divergence{
 // maxPabloDraw limits how many PabloDraw processes run at once.
 const maxPabloDraw = 4
 
+var pabloDrawSem = make(chan struct{}, maxPabloDraw)
+
+// pabloDrawDiff renders the RIP file at path with this package and with
+// PabloDraw. It returns the number of pixels that differ and the first of them.
+func pabloDrawDiff(t *testing.T, bin, path string) (diff int, first image.Point) {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "out.png")
+	cmd := exec.Command(bin, "--convert", path, "--out", out)
+	pabloDrawSem <- struct{}{}
+	b, err := cmd.CombinedOutput()
+	<-pabloDrawSem
+	if err != nil {
+		t.Skipf("PabloDraw failed to convert: %s\n%s", err, b)
+	}
+	ref, err := os.Open(out)
+	if err != nil {
+		t.Skipf("PabloDraw produced no output: %s", err)
+	}
+	defer ref.Close()
+	want, _, err := image.Decode(ref)
+	if err != nil {
+		t.Fatalf("decoding PabloDraw output: %s", err)
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	got, err := Render(f)
+	if err != nil {
+		t.Fatalf("render: %s", err)
+	}
+	if got.Bounds() != want.Bounds() {
+		t.Fatalf("bounds %v, PabloDraw %v", got.Bounds(), want.Bounds())
+	}
+	for y := range got.Bounds().Dy() {
+		for x := range got.Bounds().Dx() {
+			if cmpColor(got.At(x, y), want.At(x, y)) {
+				continue
+			}
+			if diff == 0 {
+				first = image.Pt(x, y)
+			}
+			diff++
+		}
+	}
+	return diff, first
+}
+
 // pabloDrawBinary finds PabloDraw, preferring $PABLODRAW.
 func pabloDrawBinary() string {
 	if p := os.Getenv("PABLODRAW"); p != "" {
@@ -87,9 +137,6 @@ func TestPabloDrawParity(t *testing.T) {
 		expected[d.file] = d.reason
 	}
 
-	dir := t.TempDir()
-	sem := make(chan struct{}, maxPabloDraw)
-
 	var mu sync.Mutex
 	var matched, differed int
 	var unexpected []string
@@ -110,50 +157,7 @@ func TestPabloDrawParity(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			out := filepath.Join(dir, strings.ReplaceAll(name, "/", "_")+".png")
-			cmd := exec.Command(bin, "--convert", path, "--out", out)
-			sem <- struct{}{}
-			b, err := cmd.CombinedOutput()
-			<-sem
-			if err != nil {
-				t.Skipf("PabloDraw failed to convert: %s\n%s", err, b)
-			}
-			ref, err := os.Open(out)
-			if err != nil {
-				t.Skipf("PabloDraw produced no output: %s", err)
-			}
-			defer ref.Close()
-			want, _, err := image.Decode(ref)
-			if err != nil {
-				t.Fatalf("decoding PabloDraw output: %s", err)
-			}
-
-			f, err := os.Open(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			got, err := Render(f)
-			if err != nil {
-				t.Fatalf("render: %s", err)
-			}
-			if got.Bounds() != want.Bounds() {
-				t.Fatalf("bounds %v, PabloDraw %v", got.Bounds(), want.Bounds())
-			}
-
-			var diff int
-			var first image.Point
-			for y := range got.Bounds().Dy() {
-				for x := range got.Bounds().Dx() {
-					if cmpColor(got.At(x, y), want.At(x, y)) {
-						continue
-					}
-					if diff == 0 {
-						first = image.Pt(x, y)
-					}
-					diff++
-				}
-			}
+			diff, first := pabloDrawDiff(t, bin, path)
 
 			reason, isKnown := expected[name]
 			mu.Lock()
@@ -170,6 +174,51 @@ func TestPabloDrawParity(t *testing.T) {
 				differed++
 				unexpected = append(unexpected, fmt.Sprintf("%s (%d px, first at %v)", name, diff, first))
 				t.Errorf("differs from PabloDraw by %d px, first at %v; fix it or add it to pabloDivergences", diff, first)
+			}
+		})
+	}
+}
+
+// TestPabloDrawSnippets compares short scenes with PabloDraw. They cover cases
+// that no corpus file uses.
+func TestPabloDrawSnippets(t *testing.T) {
+	bin := pabloDrawBinary()
+	if bin == "" {
+		t.Skip("PabloDraw not found; set PABLODRAW to its path to run this")
+	}
+	const (
+		text       = "|m2S46|TAbg|c0C|TCd|c0A|Tx"
+		background = "|S0106|B0A0A8C8C"
+		fills      = "|S0903|B20205050|p0350508A3A3A8A|o4K4K1E0U|I2S6O0A3I1E|S0105|F4K4K0F"
+		curves     = "|C4K4K1E|A4K4K0A3I14|V4K4K8C1E1E0U|Z05052S2S05206A6A0A|R20205050"
+	)
+	for _, tc := range []struct{ name, rip string }{
+		{"text bitmap horizontal", "|Y00000200" + text},
+		{"text bitmap vertical", "|Y00010200" + text},
+		{"text stroke horizontal", "|Y01000400" + text},
+		{"text stroke vertical", "|Y01010400" + text},
+		{"text small scaled", "|Y02000200" + text},
+		{"text thick", "|Y03000400|=00000003" + text},
+		{"text undefined direction", "|Y00020200" + text},
+		{"text after reset", "|m2S46|*|c0F|TAbg"},
+		{"XOR fills", background + "|W01" + fills},
+		{"XOR curves", background + "|W01" + curves},
+		{"XOR thick curves", background + "|=00000003|W01" + curves},
+		{"write mode 02", background + "|W02" + curves + fills},
+		{"write mode 03", background + "|W03" + curves + fills},
+		{"write mode 04", background + "|W04" + curves + fills},
+		{"write mode 257", background + "|W75" + curves + fills},
+		{"flood border 256", "|C4K4K1E|S0105|F4K4K74"},
+		{"flood border 271", "|C4K4K1E|S0105|F4K4K7J"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "in.rip")
+			if err := os.WriteFile(path, []byte("!|*|c0F"+tc.rip+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if diff, first := pabloDrawDiff(t, bin, path); diff != 0 {
+				t.Errorf("differs from PabloDraw by %d px, first at %v", diff, first)
 			}
 		})
 	}
