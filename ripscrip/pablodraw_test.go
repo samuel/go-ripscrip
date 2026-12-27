@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -37,6 +38,9 @@ var pabloDivergences = []divergence{
 	{"testdata/soccer.rip", "Bezier vertex tie at x=118.5"},
 	{"testdata/flight.rip", "Bezier vertex tie at x=598.5"},
 }
+
+// maxPabloDraw limits how many PabloDraw processes run at once.
+const maxPabloDraw = 4
 
 // pabloDrawBinary finds PabloDraw, preferring $PABLODRAW.
 func pabloDrawBinary() string {
@@ -69,6 +73,9 @@ func pabloDrawBinary() string {
 // The comparison uses the same tolerance as the golden tests, which absorbs the
 // palette difference: PabloDraw scales the EGA palette by 4 (0/84/168/252) where
 // this package uses 255/3 (0/85/170/255).
+//
+// Each conversion starts a PabloDraw process, so they run in parallel up to
+// maxPabloDraw at a time.
 func TestPabloDrawParity(t *testing.T) {
 	bin := pabloDrawBinary()
 	if bin == "" {
@@ -81,18 +88,34 @@ func TestPabloDrawParity(t *testing.T) {
 	}
 
 	dir := t.TempDir()
+	sem := make(chan struct{}, maxPabloDraw)
+
+	var mu sync.Mutex
 	var matched, differed int
 	var unexpected []string
+
+	// Cleanup runs once the parallel subtests have finished.
+	t.Cleanup(func() {
+		sort.Strings(unexpected)
+		t.Logf("parity: %d matched, %d differed (%d not expected)", matched, differed, len(unexpected))
+		for _, u := range unexpected {
+			t.Logf("  unexpected: %s", u)
+		}
+	})
 
 	for _, path := range corpusFiles(t) {
 		name := corpusName(path)
 		if strings.HasPrefix(name, "testdata/bad/") {
-			continue // these don't parse; TestRenderMalformed covers them
+			continue // these don't parse; TestCorpus pins their errors
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			out := filepath.Join(dir, strings.ReplaceAll(name, "/", "_")+".png")
 			cmd := exec.Command(bin, "--convert", path, "--out", out)
-			if b, err := cmd.CombinedOutput(); err != nil {
+			sem <- struct{}{}
+			b, err := cmd.CombinedOutput()
+			<-sem
+			if err != nil {
 				t.Skipf("PabloDraw failed to convert: %s\n%s", err, b)
 			}
 			ref, err := os.Open(out)
@@ -133,6 +156,8 @@ func TestPabloDrawParity(t *testing.T) {
 			}
 
 			reason, isKnown := expected[name]
+			mu.Lock()
+			defer mu.Unlock()
 			switch {
 			case diff == 0 && isKnown:
 				t.Errorf("matches PabloDraw but is listed as a divergence (%s); remove it from pabloDivergences", reason)
@@ -147,12 +172,5 @@ func TestPabloDrawParity(t *testing.T) {
 				t.Errorf("differs from PabloDraw by %d px, first at %v; fix it or add it to pabloDivergences", diff, first)
 			}
 		})
-	}
-
-	sort.Strings(unexpected)
-	t.Logf("parity: %d matched, %d differed (%d expected, %d not)",
-		matched, differed, len(pabloDivergences), len(unexpected))
-	for _, u := range unexpected {
-		t.Logf("  unexpected: %s", u)
 	}
 }

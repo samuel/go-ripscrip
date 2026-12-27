@@ -18,7 +18,7 @@ tolerance of 10 per channel, which absorbs the palette difference: PabloDraw
 scales the EGA palette by 4 (0/84/168/252) where this package uses 255/3
 (0/85/170/255).
 
-**Current state: 88 of 97 corpus files match pixel-for-pixel.**
+**Current state: 91 of 100 corpus files match pixel-for-pixel.**
 
 ## Deliberate divergences
 

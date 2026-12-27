@@ -3,9 +3,11 @@ package ripscrip
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,18 +16,22 @@ import (
 	"time"
 )
 
-// updateCorpus regenerates the corpus manifest. Run it after a deliberate
-// rendering change, and read the diff before committing it:
+// update rewrites the checked-in expectations: the corpus manifest and the .rip
+// files the writer tests generate. Run it after a deliberate change, and read the
+// diff before committing it:
 //
 //	go test ./ripscrip/ -run TestCorpus -update
-var updateCorpus = flag.Bool("update", false, "rewrite the corpus manifest instead of checking it")
+//	go test ./ripscrip/ -run TestWriter -update
+var update = flag.Bool("update", false, "rewrite the corpus manifest and writer fixtures instead of checking them")
 
 const (
 	corpusManifest = "../testdata/corpus.sha256"
 	corpusSlow     = time.Second
 )
 
-// corpusDirs are searched for .rip files, relative to this package.
+// corpusDirs are searched for .rip files, relative to this package. Only the
+// basic_* files are distributed with the repository, so the subdirectories may be
+// absent.
 var corpusDirs = []string{"../testdata", "../testdata/bad", "../testdata/largetests"}
 
 // TestCorpus renders every file in the corpus and compares a hash of the result
@@ -39,6 +45,8 @@ var corpusDirs = []string{"../testdata", "../testdata/bad", "../testdata/largete
 //
 // The manifest also records files that fail to parse, so a file that starts or
 // stops erroring is a visible change rather than a silent one.
+//
+// Third-party art that isn't present is logged and left unchecked.
 func TestCorpus(t *testing.T) {
 	got := make(map[string]string)
 	var slow []string
@@ -59,6 +67,9 @@ func TestCorpus(t *testing.T) {
 	// The viewport option changes what three files render, so pin both ways.
 	for _, p := range viewportImages {
 		path := "../testdata/" + p.name + ".rip"
+		if _, ok := got[corpusName(path)]; !ok {
+			continue // not present, reported below
+		}
 		img, err := renderCorpusFile(t, path, true)
 		if err != nil {
 			t.Fatalf("%s with the viewport enabled: %s", p.name, err)
@@ -70,7 +81,17 @@ func TestCorpus(t *testing.T) {
 		t.Logf("slow: %s", s)
 	}
 
-	if *updateCorpus {
+	if *update {
+		// Keep the entries for art that isn't present here. Drop the line by hand
+		// when removing a file from the corpus.
+		if _, err := os.Stat(corpusManifest); err == nil {
+			for name, hash := range readManifest(t) {
+				if _, ok := got[name]; !ok {
+					t.Logf("%s was not rendered, keeping its manifest entry", name)
+					got[name] = hash
+				}
+			}
+		}
 		writeManifest(t, got)
 		t.Logf("wrote %s with %d entries", corpusManifest, len(got))
 		return
@@ -85,10 +106,19 @@ func TestCorpus(t *testing.T) {
 			t.Errorf("%s rendered differently:\n  manifest %s\n  got      %s", name, w, hash)
 		}
 	}
+	var absent int
 	for name := range want {
-		if _, ok := got[name]; !ok {
-			t.Errorf("%s is in the manifest but was not rendered", name)
+		if _, ok := got[name]; ok {
+			continue
 		}
+		if strings.HasPrefix(name, "testdata/basic_") {
+			t.Errorf("%s is in the manifest but was not rendered", name)
+			continue
+		}
+		absent++
+	}
+	if absent > 0 {
+		t.Logf("%d of %d manifest entries not checked: third-party art is not distributed with the repository", absent, len(want))
 	}
 }
 
@@ -97,6 +127,9 @@ func corpusFiles(t *testing.T) []string {
 	var files []string
 	for _, dir := range corpusDirs {
 		entries, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) && dir != corpusDirs[0] {
+			continue
+		}
 		if err != nil {
 			t.Fatalf("Failed to read %s: %s", dir, err)
 		}

@@ -123,3 +123,7 @@ golangci-lint run
 # Save rendered/diff images from the tests to ripscrip/testout/
 go test ./ripscrip/ -save
 ```
+
+Most of the RIP files used as test input are third-party art and are not
+distributed with the repository. Tests that need them are skipped when the files
+are missing.

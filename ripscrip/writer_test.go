@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+// checkWriterFixture compares got to a checked-in .rip file, or rewrites the file
+// with -update. The files are also inputs to the render tests.
+func checkWriterFixture(t *testing.T, name string, got []byte) {
+	t.Helper()
+	path := "../testdata/" + name
+	if *update {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("output differs from %s; rerun with -update if that is intended\ngot:\n%s\nwant:\n%s", path, got, want)
+	}
+}
+
 func TestWriterLines(t *testing.T) {
 	b := &bytes.Buffer{}
 	w := NewWriter(b)
@@ -75,9 +95,7 @@ func TestWriterLines(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testdata/basic_lines.rip", b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	checkWriterFixture(t, "basic_lines.rip", b.Bytes())
 }
 
 func TestWriterBar(t *testing.T) {
@@ -112,9 +130,7 @@ func TestWriterBar(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testdata/basic_bar.rip", b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	checkWriterFixture(t, "basic_bar.rip", b.Bytes())
 }
 
 func TestWriterPieSlice(t *testing.T) {
@@ -209,9 +225,7 @@ func TestWriterPieSlice(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testdata/basic_pie.rip", b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	checkWriterFixture(t, "basic_pie.rip", b.Bytes())
 }
 
 func TestWriterText(t *testing.T) {
@@ -276,7 +290,5 @@ func TestWriterText(t *testing.T) {
 	}
 	t.Log(b.String())
 
-	if err := os.WriteFile("../testdata/basic_text.rip", b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	checkWriterFixture(t, "basic_text.rip", b.Bytes())
 }
