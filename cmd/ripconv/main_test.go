@@ -53,7 +53,7 @@ func renderFile(t *testing.T, path string) *image.Paletted {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	img, err := ripscrip.Render(f)
+	img, err := ripscrip.Render(t.Context(), f)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -71,7 +71,7 @@ func pabloDrawDiff(t *testing.T, bin, path string) (diff int, first image.Point)
 		t.Fatal(err)
 	}
 	defer f.Close()
-	got, err := Render(f)
+	got, err := Render(t.Context(), f)
 	if err != nil {
 		t.Fatalf("render: %s", err)
 	}

@@ -27,11 +27,16 @@ if err != nil {
 }
 defer f.Close()
 
-img, err := ripscrip.Render(f) // *image.Paletted
+img, err := ripscrip.Render(context.Background(), f) // *image.Paletted
 if err != nil {
 	log.Fatal(err)
 }
 ```
+
+`Render` stops with the context's error once the context is done. It checks between
+commands, so set a time limit for files you don't trust. That doesn't interrupt a read:
+to stop waiting for a connection, close it or set a deadline. Input without any known
+RIPscrip commands, such as a plain text file, gives `ErrNoCommands`.
 
 The image is 640×350 pixels. On an EGA screen those were taller than wide, so the image
 looks flattened on a screen with square pixels, and circles aren't round. `Stretch`

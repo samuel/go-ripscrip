@@ -560,7 +560,7 @@ func TestRenderViewportCommand(t *testing.T) {
 	t.Run("state commands still apply while disabled", func(t *testing.T) {
 		// Disable, set a color, re-enable the full screen, then draw: if the color
 		// command had been dropped the line would be white.
-		img, err := Render(strings.NewReader("!|v00000000|c04|v0000HR9N|L05052S2S"), WithViewport(true))
+		img, err := Render(t.Context(), strings.NewReader("!|v00000000|c04|v0000HR9N|L05052S2S"), WithViewport(true))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -583,7 +583,7 @@ func TestRenderViewportCommand(t *testing.T) {
 		// Full screen viewport, solid fill color 4, bar over everything, then a
 		// smaller viewport and an erase: only the smaller region goes back to 0.
 		const in = "!|v0000HR9P|S0104|B0000HR9P|v00002R2R|E"
-		img, err := Render(strings.NewReader(in), WithViewport(true))
+		img, err := Render(t.Context(), strings.NewReader(in), WithViewport(true))
 		if err != nil {
 			t.Fatal(err)
 		}

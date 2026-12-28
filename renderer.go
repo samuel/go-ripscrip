@@ -1,6 +1,7 @@
 package ripscrip
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -15,6 +16,10 @@ import (
 
 // ErrNoMore is returned when executing a "No More" command.
 var ErrNoMore = errors.New("ripscrip: no more")
+
+// ErrNoCommands is returned when rendering input that has no RIPscrip commands that
+// this package knows, such as a plain text file.
+var ErrNoCommands = errors.New("ripscrip: no RIPscrip commands")
 
 // paletteSize is the number of colors in the drawing palette.
 const paletteSize = len(defaultPalette)
@@ -94,10 +99,10 @@ func NewRenderer(opts ...Option) *Renderer {
 	return ren
 }
 
-// Render draws a whole RIPscrip file. See Renderer.RenderAll for the image returned
-// with an error.
-func Render(r io.Reader, opts ...Option) (*image.Paletted, error) {
-	return NewRenderer(opts...).RenderAll(NewParser(r))
+// Render draws a whole RIPscrip file. See Renderer.RenderAll for how it uses ctx and
+// for the image returned with an error.
+func Render(ctx context.Context, r io.Reader, opts ...Option) (*image.Paletted, error) {
+	return NewRenderer(opts...).RenderAll(ctx, NewParser(r))
 }
 
 func (r *Renderer) Image() *image.Paletted {
@@ -106,12 +111,26 @@ func (r *Renderer) Image() *image.Paletted {
 
 // RenderAll draws every command from p. If it returns an error, the image holds what
 // was drawn before it.
-func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
+//
+// It checks ctx before each command, and returns ctx.Err() once ctx is done. That
+// doesn't interrupt a read, so a caller that reads from a connection must also close it
+// or set a deadline.
+//
+// It returns ErrNoCommands if p has nothing but text, metadata, unknown commands, and
+// malformed commands skipped because of WithLenient.
+func (r *Renderer) RenderAll(ctx context.Context, p *Parser) (*image.Paletted, error) {
+	var found bool
 	for {
+		if err := ctx.Err(); err != nil {
+			return r.gc.Image(), err
+		}
 		if !p.Next() {
 			// Next() reports false for a read failure as well as for EOF.
 			if err := p.Err(); err != nil {
 				return r.gc.Image(), err
+			}
+			if !found {
+				return r.gc.Image(), ErrNoCommands
 			}
 			return r.gc.Image(), nil
 		}
@@ -122,6 +141,11 @@ func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
 		}
 		if err != nil {
 			return r.gc.Image(), err
+		}
+		switch cmd.(type) {
+		case *RawText, *Sauce, *UnknownCommand:
+		default:
+			found = true
 		}
 		if err := r.ExecuteCommand(cmd); errors.Is(err, ErrNoMore) {
 			return r.gc.Image(), nil

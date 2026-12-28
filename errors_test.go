@@ -2,9 +2,11 @@ package ripscrip
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,7 +21,7 @@ var errReadFailed = errors.New("read failed")
 // TestRenderReadError checks that a read failure is reported rather than
 // returning a partially drawn image with a nil error.
 func TestRenderReadError(t *testing.T) {
-	if _, err := Render(errReader{}); !errors.Is(err, errReadFailed) {
+	if _, err := Render(t.Context(), errReader{}); !errors.Is(err, errReadFailed) {
 		t.Errorf("Render on a failing reader = %v, expected the read error", err)
 	}
 }
@@ -27,7 +29,7 @@ func TestRenderReadError(t *testing.T) {
 // TestRenderLongLine checks that a line past bufio.Scanner's default 64 KiB
 // limit still parses instead of silently rendering nothing.
 func TestRenderLongLine(t *testing.T) {
-	img, err := Render(strings.NewReader("!|@0101" + strings.Repeat("A", 180*1024)))
+	img, err := Render(t.Context(), strings.NewReader("!|@0101"+strings.Repeat("A", 180*1024)))
 	if err != nil {
 		t.Fatalf("Render of a 180 KB line: %s", err)
 	}
@@ -45,7 +47,7 @@ func TestRenderLongLine(t *testing.T) {
 // TestSyntaxErrorUnwrap checks that the cause of a syntax error is reachable
 // with errors.Is.
 func TestSyntaxErrorUnwrap(t *testing.T) {
-	_, err := Render(strings.NewReader("!|L01"))
+	_, err := Render(t.Context(), strings.NewReader("!|L01"))
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("Render of a truncated command = %v, expected it to wrap io.ErrUnexpectedEOF", err)
 	}
@@ -160,10 +162,10 @@ func TestUnknownCommandAtEndOfLine(t *testing.T) {
 // not soften the contract for a known one: bad arguments are still an error, which
 // is what testdata/bad/motion.rip and testdata/bad/stpats95.rip rely on.
 func TestMalformedKnownCommandStillErrors(t *testing.T) {
-	if _, err := Render(strings.NewReader("!|L01")); err == nil {
+	if _, err := Render(t.Context(), strings.NewReader("!|L01")); err == nil {
 		t.Error("a truncated known command rendered successfully, expected an error")
 	}
-	if _, err := Render(strings.NewReader("!|c6|")); err == nil {
+	if _, err := Render(t.Context(), strings.NewReader("!|c6|")); err == nil {
 		t.Error("a known command with a bad MegaNum rendered successfully, expected an error")
 	}
 }
@@ -183,7 +185,7 @@ func TestOutOfRangeDrawingStateClamps(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Render(strings.NewReader(tc.input)); err != nil {
+			if _, err := Render(t.Context(), strings.NewReader(tc.input)); err != nil {
 				t.Errorf("Render(%q) = %v, expected it to clamp and continue", tc.input, err)
 			}
 		})
@@ -205,7 +207,7 @@ func TestLineWidthZero(t *testing.T) {
 // that without it the drawing up to the error is returned.
 func TestRenderLenient(t *testing.T) {
 	const before, bad, after = "!|@0505ok", "|c6", "|L0A0A2S2S"
-	img, err := Render(strings.NewReader(before + bad + after))
+	img, err := Render(t.Context(), strings.NewReader(before+bad+after))
 	if _, ok := errors.AsType[SyntaxError](err); !ok {
 		t.Fatalf("got error %v, expected a SyntaxError", err)
 	}
@@ -213,7 +215,7 @@ func TestRenderLenient(t *testing.T) {
 		t.Error("the image doesn't hold what was drawn before the error")
 	}
 
-	img, err = Render(strings.NewReader(before+bad+after), WithLenient(true))
+	img, err = Render(t.Context(), strings.NewReader(before+bad+after), WithLenient(true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +223,7 @@ func TestRenderLenient(t *testing.T) {
 		t.Error("the image differs from one without the malformed command")
 	}
 
-	if _, err := Render(errReader{}, WithLenient(true)); !errors.Is(err, errReadFailed) {
+	if _, err := Render(t.Context(), errReader{}, WithLenient(true)); !errors.Is(err, errReadFailed) {
 		t.Errorf("got %v for a failing reader, expected the read error", err)
 	}
 }
@@ -235,8 +237,82 @@ func TestRenderLenientFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
-			if _, err := Render(f, WithLenient(true)); err != nil {
+			if _, err := Render(t.Context(), f, WithLenient(true)); err != nil {
 				t.Error(err)
+			}
+		})
+	}
+}
+
+// cancelReader cancels a context when it is read for the second time, which is after
+// the commands from the first read were drawn.
+type cancelReader struct {
+	lines  []string
+	cancel context.CancelFunc
+	reads  int
+}
+
+func (r *cancelReader) Read(b []byte) (int, error) {
+	if r.reads == len(r.lines) {
+		return 0, io.EOF
+	}
+	if r.reads == 1 {
+		r.cancel()
+	}
+	n := copy(b, r.lines[r.reads])
+	r.reads++
+	return n, nil
+}
+
+// TestRenderCanceled checks that a render stops between commands when its context is
+// canceled, and returns what was drawn until then.
+func TestRenderCanceled(t *testing.T) {
+	const first, second, third = "!|@0505ok\n", "!|L0A0A2S2S\n", "!|R05052S2S\n"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	// The parser needs the second read to know that the first line doesn't continue, or
+	// to look for the next one, so at most one more command is drawn after canceling.
+	img, err := Render(ctx, &cancelReader{lines: []string{first, second, third}, cancel: cancel})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got error %v, expected context.Canceled", err)
+	}
+	if !bytes.Equal(img.Pix, renderPix(t, first)) && !bytes.Equal(img.Pix, renderPix(t, first+second)) {
+		t.Error("the image doesn't hold what was drawn before canceling")
+	}
+
+	img, err = Render(ctx, strings.NewReader(first))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("got error %v for a context that was already canceled, expected context.Canceled", err)
+	}
+	if slices.ContainsFunc(img.Pix, func(b byte) bool { return b != 0 }) {
+		t.Error("drew with a context that was already canceled")
+	}
+}
+
+// TestRenderNoCommands checks which input counts as having no RIPscrip commands.
+func TestRenderNoCommands(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		opts  []Option
+		want  error
+	}{
+		{name: "empty", want: ErrNoCommands},
+		{name: "text", input: "hello\nworld\n", want: ErrNoCommands},
+		{name: "unknown command", input: "!|1Q0000", want: ErrNoCommands},
+		{name: "SAUCE", input: "hello\x1aSAUCE00" + strings.Repeat(" ", 121), want: ErrNoCommands},
+		{name: "skipped malformed command", input: "!|L01", opts: []Option{WithLenient(true)}, want: ErrNoCommands},
+		{name: "text and a command", input: "hello\n!|c0F"},
+		{name: "no more", input: "!|#"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			img, err := Render(t.Context(), strings.NewReader(tc.input), tc.opts...)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("got error %v, expected %v", err, tc.want)
+			}
+			if img == nil {
+				t.Error("got no image")
 			}
 		})
 	}

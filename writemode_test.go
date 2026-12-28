@@ -9,7 +9,7 @@ import (
 // renderPix renders a RIP fragment and returns its pixels.
 func renderPix(t *testing.T, in string) []byte {
 	t.Helper()
-	img, err := Render(strings.NewReader(in))
+	img, err := Render(t.Context(), strings.NewReader(in))
 	if err != nil {
 		t.Fatalf("Render(%q): %s", in, err)
 	}

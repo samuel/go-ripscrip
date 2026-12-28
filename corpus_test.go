@@ -167,7 +167,7 @@ func renderCorpusFile(t *testing.T, path string, viewport bool) (img *image.Pale
 			err = fmt.Errorf("panic: %v", r)
 		}
 	}()
-	return Render(f, WithViewport(viewport))
+	return Render(t.Context(), f, WithViewport(viewport))
 }
 
 func hashImage(img *image.Paletted) string {

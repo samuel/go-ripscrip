@@ -2,6 +2,7 @@ package ripscrip
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestDefaultLogger(t *testing.T) {
 
 	in := strings.Join(append(warningScene, "!|1I000000000x.icn", "!|cz"), "\n")
 	for _, opts := range [][]Option{nil, {WithLogger(nil)}} {
-		if _, err := Render(strings.NewReader(in), append(opts, WithLenient(true), WithViewport(true))...); err != nil {
+		if _, err := Render(t.Context(), strings.NewReader(in), append(opts, WithLenient(true), WithViewport(true))...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,10 +58,11 @@ func TestWarningLimit(t *testing.T) {
 	for name, line := range scenes {
 		t.Run(name, func(t *testing.T) {
 			var buf bytes.Buffer
-			_, err := Render(strings.NewReader(strings.Repeat(line+"\n", 2000)),
+			_, err := Render(t.Context(), strings.NewReader(strings.Repeat(line+"\n", 2000)),
 				WithLenient(true), WithViewport(true), WithIconFS(fstest.MapFS{}),
 				WithLogger(slog.New(slog.NewTextHandler(&buf, nil))))
-			if err != nil {
+			// Some scenes have only unknown or malformed commands.
+			if err != nil && !errors.Is(err, ErrNoCommands) {
 				t.Fatal(err)
 			}
 			lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
@@ -81,7 +83,7 @@ func TestWarningLimit(t *testing.T) {
 func TestWarningKinds(t *testing.T) {
 	var buf bytes.Buffer
 	in := strings.Repeat("!|cZZ\n", 100) + "!|S01ZZ\n"
-	if _, err := Render(strings.NewReader(in), WithLogger(slog.New(slog.NewTextHandler(&buf, nil)))); err != nil {
+	if _, err := Render(t.Context(), strings.NewReader(in), WithLogger(slog.New(slog.NewTextHandler(&buf, nil)))); err != nil {
 		t.Fatal(err)
 	}
 	if n := strings.Count(buf.String(), `what="drawing color"`); n != maxWarnings {

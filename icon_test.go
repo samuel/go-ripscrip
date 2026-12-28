@@ -87,7 +87,7 @@ const loadIconRIP = "!|1I0A0A00010"
 
 func TestLoadIcon(t *testing.T) {
 	fsys := fstest.MapFS{"button.icn": {Data: specIcon}}
-	img, err := Render(strings.NewReader(loadIconRIP+"button"), WithIconFS(fsys))
+	img, err := Render(t.Context(), strings.NewReader(loadIconRIP+"button"), WithIconFS(fsys))
 	if err != nil {
 		t.Fatalf("Render: %s", err)
 	}
@@ -124,7 +124,7 @@ func TestLoadIconResolution(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fsys := fstest.MapFS{tc.file: {Data: specIcon}}
-			img, err := Render(strings.NewReader(loadIconRIP+tc.request), WithIconFS(fsys))
+			img, err := Render(t.Context(), strings.NewReader(loadIconRIP+tc.request), WithIconFS(fsys))
 			if err != nil {
 				t.Fatalf("Render: %s", err)
 			}
@@ -141,7 +141,7 @@ func TestLoadIconResolution(t *testing.T) {
 // parsed and draws nothing, which is what PabloDraw does, so a scene that loads
 // icons still renders the rest of itself.
 func TestLoadIconWithoutFS(t *testing.T) {
-	img, err := Render(strings.NewReader(loadIconRIP + "button"))
+	img, err := Render(t.Context(), strings.NewReader(loadIconRIP+"button"))
 	if err != nil {
 		t.Fatalf("Render: %s", err)
 	}
@@ -158,7 +158,7 @@ func TestLoadIconClipboard(t *testing.T) {
 	fsys := fstest.MapFS{"button.icn": {Data: specIcon}}
 	// Load with clipboard=1 at (10,10), then put the clipboard at (30,30).
 	const rip = "!|1I0A0A00110button\n!|1P0U0U000"
-	img, err := Render(strings.NewReader(rip), WithIconFS(fsys))
+	img, err := Render(t.Context(), strings.NewReader(rip), WithIconFS(fsys))
 	if err != nil {
 		t.Fatalf("Render: %s", err)
 	}

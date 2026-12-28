@@ -8,7 +8,7 @@ import (
 // renderPixelCount renders a RIP fragment and counts the non-background pixels.
 func renderPixelCount(t *testing.T, in string, opts ...Option) int {
 	t.Helper()
-	img, err := Render(strings.NewReader(in), opts...)
+	img, err := Render(t.Context(), strings.NewReader(in), opts...)
 	if err != nil {
 		t.Fatalf("Render(%q): %s", in, err)
 	}

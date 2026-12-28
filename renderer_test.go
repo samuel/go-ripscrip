@@ -82,7 +82,7 @@ func TestRenderPrimitives(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", p, err)
 			}
-			img, err := Render(f)
+			img, err := Render(t.Context(), f)
 			f.Close()
 			if err != nil {
 				t.Fatalf("Failed to render %s: %s", p, err)
@@ -124,7 +124,7 @@ func TestRenderImages(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", p, err)
 			}
-			img, err := Render(f)
+			img, err := Render(t.Context(), f)
 			f.Close()
 			if err != nil {
 				t.Fatalf("Failed to render %s: %s", p, err)
@@ -171,7 +171,7 @@ func TestViewportOnlyRemovesOutsidePixels(t *testing.T) {
 					t.Fatalf("Failed to open %s: %s", p.name, err)
 				}
 				defer f.Close()
-				img, err := Render(f, WithViewport(viewport))
+				img, err := Render(t.Context(), f, WithViewport(viewport))
 				if err != nil {
 					t.Fatalf("Failed to render %s: %s", p.name, err)
 				}
@@ -213,7 +213,7 @@ func TestRenderLargeImages(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Failed to open %s: %s", file, err)
 			}
-			img, err := Render(f)
+			img, err := Render(t.Context(), f)
 			f.Close()
 			if err != nil {
 				t.Fatalf("Failed to render %s: %s", file, err)

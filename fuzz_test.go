@@ -50,8 +50,8 @@ func FuzzRender(f *testing.F) {
 			defer close(done)
 			// Errors are fine, panics are not. Render both ways: the viewport
 			// path has its own clipping arithmetic.
-			_, _ = Render(bytes.NewReader(data))
-			_, _ = Render(bytes.NewReader(data), WithViewport(true), WithLenient(true))
+			_, _ = Render(t.Context(), bytes.NewReader(data))
+			_, _ = Render(t.Context(), bytes.NewReader(data), WithViewport(true), WithLenient(true))
 		}()
 		select {
 		case <-done:

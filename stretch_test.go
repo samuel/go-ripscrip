@@ -180,7 +180,7 @@ func renderFixture(tb testing.TB, name string) *image.Paletted {
 		tb.Fatal(err)
 	}
 	defer f.Close()
-	m, err := Render(f)
+	m, err := Render(tb.Context(), f)
 	if err != nil {
 		tb.Fatal(err)
 	}

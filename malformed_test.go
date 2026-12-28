@@ -17,7 +17,7 @@ func TestRenderMalformed(t *testing.T) {
 		// the scene; only input that can't be parsed is an error.
 		wantErr bool
 	}{
-		{name: "empty command", input: "!|"},
+		{name: "empty command", input: "!|", wantErr: true},
 		{name: "level without a command", input: "!|1|c0F", wantErr: true},
 		{name: "truncated line", input: "!|L01", wantErr: true},
 		{name: "truncated circle", input: "!|C0", wantErr: true},
@@ -39,7 +39,7 @@ func TestRenderMalformed(t *testing.T) {
 						done <- nil
 					}
 				}()
-				_, err := Render(strings.NewReader(tc.input))
+				_, err := Render(t.Context(), strings.NewReader(tc.input))
 				done <- err
 			}()
 			select {
