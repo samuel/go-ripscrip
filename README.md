@@ -1,5 +1,8 @@
 # Go Library for Remote Image Protocol Script "RIPscrip"
 
+[![Go Reference](https://pkg.go.dev/badge/samuelks.com/ripscrip.svg)](https://pkg.go.dev/samuelks.com/ripscrip)
+[![CI](https://github.com/samuel/go-ripscrip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/samuel/go-ripscrip/actions/workflows/ci.yml)
+
 A Go library and tools for parsing and rendering RIPscrip, the vector graphics
 protocol used by BBSes in the early 1990s. RIPscrip files are text files that
 encode drawing commands such as lines, circles, bars, fills, and text.
