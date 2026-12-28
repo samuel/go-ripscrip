@@ -33,6 +33,14 @@ if err != nil {
 }
 ```
 
+The image is 640×350 pixels. An EGA screen showed those in a 4:3 shape, with pixels
+taller than wide, so the image looks flattened on a screen with square pixels.
+`Stretch` corrects that by scaling it to a width of your choice:
+
+```go
+screen := ripscrip.Stretch(img, 1280) // 1280×960 *image.RGBA
+```
+
 For more control, read commands one at a time and execute them yourself. This
 is how you draw a file incrementally, for example to animate it:
 

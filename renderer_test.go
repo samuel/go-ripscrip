@@ -37,7 +37,7 @@ const testOutDir = "testout"
 
 // fixturePath joins dir and name, failing the test if the directory doesn't hold
 // a file with exactly that name.
-func fixturePath(t *testing.T, dir, name string) string {
+func fixturePath(t testing.TB, dir, name string) string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
