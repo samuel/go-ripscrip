@@ -266,7 +266,7 @@ func TestAspect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := image.Rect(0, 0, 1280, 960); got.Bounds() != want {
+	if want := image.Rect(0, 0, 1280, 906); got.Bounds() != want {
 		t.Fatalf("bounds are %v, expected %v", got.Bounds(), want)
 	}
 	compareImages(t, got, ripscrip.Stretch(renderFile(t, in), 1280))

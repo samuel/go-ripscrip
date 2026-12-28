@@ -59,7 +59,7 @@ func main() {
 	log.SetFlags(0)
 	var opts options
 	flag.BoolVar(&opts.anim, "anim", false, "write an animated GIF replaying the drawing instead of a PNG of the result")
-	flag.BoolVar(&opts.aspect, "aspect", false, "write a 1280x960 PNG, in the 4:3 shape of an EGA screen, instead of 640x350")
+	flag.BoolVar(&opts.aspect, "aspect", false, "write a 1280x906 PNG, in which circles are round, instead of 640x350")
 	flag.StringVar(&opts.out, "o", "", "output file (default: the input with a .png or .gif extension)")
 	flag.BoolVar(&opts.force, "f", false, "overwrite the output file if it already exists")
 	flag.BoolVar(&opts.viewport, "viewport", false, "honor the RIP_VIEWPORT command (clip drawing to the graphics window)")

@@ -33,12 +33,12 @@ if err != nil {
 }
 ```
 
-The image is 640×350 pixels. An EGA screen showed those in a 4:3 shape, with pixels
-taller than wide, so the image looks flattened on a screen with square pixels.
-`Stretch` corrects that by scaling it to a width of your choice:
+The image is 640×350 pixels. On an EGA screen those were taller than wide, so the image
+looks flattened on a screen with square pixels, and circles aren't round. `Stretch`
+corrects that by scaling it to a width of your choice:
 
 ```go
-screen := ripscrip.Stretch(img, 1280) // 1280×960 *image.RGBA
+screen := ripscrip.Stretch(img, 1280) // 1280×906 *image.RGBA
 ```
 
 For more control, read commands one at a time and execute them yourself. This
@@ -115,8 +115,8 @@ often sits beside the input.
 Flags:
 
 - `-anim` — write an animated GIF instead of a PNG
-- `-aspect` — write a 1280×960 PNG in the 4:3 shape of an EGA screen, instead of the
-  exact 640×350 pixels. It can't be used with `-anim`
+- `-aspect` — write a 1280×906 PNG in which circles are round, instead of the exact
+  640×350 pixels. It can't be used with `-anim`
 - `-o` — output path (default: the input with a `.png`/`.gif` extension)
 - `-f` — overwrite the output if it exists
 - `-viewport` — honor `RIP_VIEWPORT` (see Options above)

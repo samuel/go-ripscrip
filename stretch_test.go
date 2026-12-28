@@ -13,16 +13,16 @@ import (
 func TestStretchSize(t *testing.T) {
 	want := color.RGBA{0xaa, 0x55, 0xff, 0xff}
 	for _, tt := range []struct{ srcW, srcH, w, h int }{
-		{EGAWidth, EGAHeight, 640, 480},
-		{EGAWidth, EGAHeight, 1280, 960},
-		{EGAWidth, EGAHeight, 320, 240},
-		{EGAWidth, EGAHeight, 500, 375},
-		{EGAWidth, EGAHeight, 333, 250},
+		{EGAWidth, EGAHeight, 640, 453},
+		{EGAWidth, EGAHeight, 1280, 906},
+		{EGAWidth, EGAHeight, 320, 226},
+		{EGAWidth, EGAHeight, 500, 354},
+		{EGAWidth, EGAHeight, 333, 236},
 		{EGAWidth, EGAHeight, 1, 1},
-		{64, 35, 64, 48}, // a part of a drawing isn't 4:3
-		{35, 35, 35, 48}, // nor is a square
+		{64, 35, 64, 45}, // a part of a drawing
+		{35, 35, 35, 45},
 		{640, 1, 10, 1},  // the height would round to 0
-		{1, 350, 2, 960}, // a single column
+		{1, 350, 2, 906}, // a single column
 		{EGAWidth, 0, 640, 0},
 	} {
 		t.Run(fmt.Sprintf("%dx%d to %d", tt.srcW, tt.srcH, tt.w), func(t *testing.T) {
@@ -47,6 +47,36 @@ func TestStretchSize(t *testing.T) {
 	}
 }
 
+// TestStretchCircle checks that circles are round, to within the rows that the renderer
+// can draw.
+func TestStretchCircle(t *testing.T) {
+	const scale = 2
+	for _, radius := range []int{20, 40, 75, 100, 150} {
+		r := NewRenderer()
+		for _, cmd := range []Command{&Color{Color: 15}, &Circle{XCenter: 320, YCenter: 175, Radius: radius}} {
+			if err := r.ExecuteCommand(cmd); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m := Stretch(r.Image(), scale*EGAWidth)
+		var circle image.Rectangle
+		for y := range m.Rect.Dy() {
+			for x := range m.Rect.Dx() {
+				if m.RGBAAt(x, y).R >= 0x80 {
+					circle = circle.Union(image.Rect(x, y, x+1, y+1))
+				}
+			}
+		}
+		if want := scale * (2*radius + 1); circle.Dx() != want {
+			t.Errorf("radius %d: width = %d, want %d", radius, circle.Dx(), want)
+		}
+		// The radius is rounded down to a whole row at the top and the bottom.
+		if diff := circle.Dx() - circle.Dy(); diff < -3 || diff > 2*scale+3 {
+			t.Errorf("radius %d: circle is %dx%d", radius, circle.Dx(), circle.Dy())
+		}
+	}
+}
+
 // TestStretchBlend checks the color of pixels that cover parts of several others.
 func TestStretchBlend(t *testing.T) {
 	gray := color.Palette{color.Black, color.White}
@@ -57,7 +87,7 @@ func TestStretchBlend(t *testing.T) {
 		width int
 		want  [][]uint8
 	}{
-		// The height of 1.37 rounds down to 1 row, which covers both pixels of each column.
+		// The height of 1.29 rounds down to 1 row, which covers both pixels of each column.
 		{"rows down", image.Rect(0, 0, 2, 2), []uint8{0, 1, 1, 1}, 1, [][]uint8{{191}}},
 		// 2 rows become 3, so the middle one is half of each.
 		{"rows up", image.Rect(0, 0, 2, 2), []uint8{0, 0, 1, 1}, 2, [][]uint8{{0, 0}, {128, 128}, {255, 255}}},

@@ -11,9 +11,12 @@ const (
 )
 
 const (
-	defaultAspectRatio = 350.0 / 480.0 * 1.06 // 0.772; //7.0/9.0; //350.0 / 480.0 * 1.066666;
-	defaultFont        = 2
-	defaultFontSize    = 4
+	// A circle is aspectHeight high for a width of aspectWidth. This is 6% higher than
+	// what is round on a 4:3 screen, to match PabloDraw.
+	aspectWidth, aspectHeight = 480, 371
+	defaultAspectRatio        = float64(aspectHeight) / aspectWidth
+	defaultFont               = 2
+	defaultFontSize           = 4
 )
 
 type TextDirection int

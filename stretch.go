@@ -5,15 +5,11 @@ import (
 	"image"
 )
 
-// The pixels of an EGA screen are taller than wide: 640x350 of them fill a 4:3 screen.
-const (
-	pixelAspectWidth  = 3 * EGAWidth
-	pixelAspectHeight = 4 * EGAHeight
-)
-
-// Stretch scales an image to a width in pixels, and to the height that gives it the
-// shape it has on an EGA screen, where pixels are taller than wide. A whole drawing
-// becomes 4:3, such as 640x480 or 1280x960. A part of one keeps its proportions.
+// Stretch scales an image to a width in pixels, and to the height that makes circles
+// round. Drawings are made for EGA screens, where pixels are taller than wide, so
+// circles are flat in the original pixels. A whole drawing becomes 640x453 or 1280x906,
+// for example, which is a little less high than the 4:3 of a screen. A part of one keeps
+// its proportions.
 //
 // Each pixel of the result is the average of the area it covers, so lines have an even
 // thickness. A multiple of the original width keeps vertical edges sharp.
@@ -29,8 +25,8 @@ func Stretch(m *image.Paletted, width int) *image.RGBA {
 		return image.NewRGBA(image.Rectangle{})
 	}
 	srcW, srcH := b.Dx(), b.Dy()
-	div := int64(srcW) * pixelAspectHeight
-	height := max(1, int((int64(width)*int64(srcH)*pixelAspectWidth+div/2)/div))
+	div := int64(srcW) * aspectHeight
+	height := max(1, int((int64(width)*int64(srcH)*aspectWidth+div/2)/div))
 	dst := image.NewRGBA(image.Rect(0, 0, width, height))
 
 	var palette [256][4]uint64
