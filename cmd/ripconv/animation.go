@@ -18,8 +18,8 @@ const (
 )
 
 // animation builds a GIF from successive states of the screen. Each frame holds
-// only the area that changed, with the pixels in it that didn't left transparent,
-// and has its own palette since a drawing can change the palette as it goes.
+// only the area that changed, which keeps long animations from using a lot of memory,
+// and has its own palette, since a drawing can change the palette as it goes.
 //
 // All times are in hundredths of a second, the unit of GIF delays.
 type animation struct {
@@ -32,7 +32,7 @@ type animation struct {
 // frame, that one just lasts longer.
 func (a *animation) show(im *image.Paletted, start int) {
 	if a.screen == nil {
-		a.g.Config = image.Config{ColorModel: framePalette(im), Width: im.Rect.Dx(), Height: im.Rect.Dy()}
+		a.g.Config = image.Config{ColorModel: slices.Clone(im.Palette), Width: im.Rect.Dx(), Height: im.Rect.Dy()}
 		a.g.LoopCount = -1
 		a.add(im.Rect, im)
 	} else {
@@ -70,33 +70,13 @@ func (a *animation) extend(end int) {
 
 // add appends a frame with the given area of im.
 func (a *animation) add(area image.Rectangle, im *image.Paletted) {
-	frame := image.NewPaletted(area, framePalette(im))
-	transparent := byte(len(im.Palette))
-	var same [256][256]bool
-	if a.screen != nil {
-		same = sameColors(a.screen.Palette, im.Palette)
-	}
+	frame := image.NewPaletted(area, slices.Clone(im.Palette))
 	for y := area.Min.Y; y < area.Max.Y; y++ {
-		dst := frame.Pix[frame.PixOffset(area.Min.X, y):][:area.Dx()]
-		src := im.Pix[im.PixOffset(area.Min.X, y):][:area.Dx()]
-		copy(dst, src)
-		if a.screen == nil {
-			continue
-		}
-		for i, old := range a.screen.Pix[a.screen.PixOffset(area.Min.X, y):][:area.Dx()] {
-			if same[old][src[i]] {
-				dst[i] = transparent
-			}
-		}
+		copy(frame.Pix[frame.PixOffset(area.Min.X, y):], im.Pix[im.PixOffset(area.Min.X, y):][:area.Dx()])
 	}
 	a.g.Image = append(a.g.Image, frame)
 	a.g.Delay = append(a.g.Delay, 0)
 	a.g.Disposal = append(a.g.Disposal, gif.DisposalNone)
-}
-
-// framePalette returns a copy of the palette of im with a transparent color added.
-func framePalette(im *image.Paletted) color.Palette {
-	return append(slices.Clone(im.Palette), color.Transparent)
 }
 
 // changedArea returns the smallest rectangle around the pixels whose color differs

@@ -3,14 +3,17 @@
 // By default it renders the finished drawing to a PNG. With -anim it instead
 // writes an animated GIF that replays the drawing at modem speed, which is how
 // these files were originally watched arriving over a dialup connection.
+//
+// The -O, -concurrency and -lossy-* flags control the size of the GIF and are the same
+// as those of the gifopt command. The GIF is lossless without -lossy-* flags.
 package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
-	"image/gif"
 	"image/png"
 	"io"
 	"log"
@@ -21,6 +24,8 @@ import (
 	"strings"
 	"time"
 
+	"samuelks.com/gifopt"
+	"samuelks.com/gifopt/gifoptflag"
 	"samuelks.com/ripscrip"
 )
 
@@ -41,13 +46,14 @@ type options struct {
 	closest bool
 	fps     int
 	total   time.Duration
+	gif     gifopt.Options
 }
 
 func main() {
 	log.SetFlags(0)
 	var opts options
 	flag.BoolVar(&opts.anim, "anim", false, "write an animated GIF replaying the drawing instead of a PNG of the result")
-	flag.StringVar(&opts.out, "out", "", "output file (default: the input with a .png or .gif extension)")
+	flag.StringVar(&opts.out, "o", "", "output file (default: the input with a .png or .gif extension)")
 	flag.BoolVar(&opts.force, "f", false, "overwrite the output file if it already exists")
 	flag.BoolVar(&opts.viewport, "viewport", false, "honor the RIP_VIEWPORT command (clip drawing to the graphics window)")
 	flag.BoolVar(&opts.lenient, "lenient", false, "skip malformed commands instead of failing")
@@ -57,11 +63,17 @@ func main() {
 	flag.BoolVar(&opts.closest, "closest", false, "with -time, snap to the nearest real baud rate")
 	flag.IntVar(&opts.fps, "fps", 30, fmt.Sprintf("frames per second for -anim, up to %d", maxFPS))
 	flag.DurationVar(&opts.total, "time", 0, "total animation length for -anim; overrides -baud")
+	gifFlags := gifoptflag.Register(flag.CommandLine)
 	flag.Usage = usage
 	flag.Parse()
 
 	if flag.NArg() != 1 {
 		flag.Usage()
+		os.Exit(2)
+	}
+	var err error
+	if opts.gif, err = gifFlags.Options(); err != nil {
+		log.Printf("ripconv: %s", err)
 		os.Exit(2)
 	}
 	if err := run(flag.Arg(0), &opts); err != nil {
@@ -92,7 +104,7 @@ func run(ripPath string, opts *options) error {
 	// same name may already live, so overwriting is opt in.
 	if !opts.force {
 		if _, err := os.Stat(out); err == nil {
-			return fmt.Errorf("%s already exists; pass -f to overwrite or -out to write elsewhere", out)
+			return fmt.Errorf("%s already exists; pass -f to overwrite or -o to write elsewhere", out)
 		}
 	}
 
@@ -248,7 +260,7 @@ func writeAnimation(out string, commands []command, ro []ripscrip.Option, opts *
 		fmt.Printf("Frames: %d\n", len(g.Image))
 		fmt.Printf("Duration: %s\n", time.Duration(end)*10*time.Millisecond)
 	}
-	return encode(out, func(w io.Writer) error { return gif.EncodeAll(w, g) })
+	return encode(out, func(w io.Writer) error { return gifopt.OptimizeGIF(context.Background(), w, g, &opts.gif) })
 }
 
 // animationBaud returns the speed at which to replay size bytes.

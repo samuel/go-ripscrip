@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"samuelks.com/gifopt"
 	"samuelks.com/ripscrip"
 )
 
@@ -122,15 +123,20 @@ func animate(t *testing.T, in string, opts *options) (*gif.GIF, time.Duration) {
 	return g, time.Duration(total-minFrameDelay) * 10 * time.Millisecond
 }
 
-// play returns what the screen shows during each frame.
-func play(g *gif.GIF) []*image.RGBA {
+// play calls fn with what the screen shows during each frame.
+func play(g *gif.GIF, fn func(frame int, screen *image.RGBA)) {
 	screen := image.NewRGBA(image.Rect(0, 0, g.Config.Width, g.Config.Height))
-	screens := make([]*image.RGBA, 0, len(g.Image))
-	for _, frame := range g.Image {
+	for i, frame := range g.Image {
+		before := slices.Clone(screen.Pix)
 		draw.Draw(screen, frame.Rect, frame, frame.Rect.Min, draw.Over)
-		screens = append(screens, &image.RGBA{Pix: slices.Clone(screen.Pix), Stride: screen.Stride, Rect: screen.Rect})
+		fn(i, screen)
+		switch g.Disposal[i] {
+		case gif.DisposalBackground:
+			draw.Draw(screen, frame.Rect, image.Transparent, image.Point{}, draw.Src)
+		case gif.DisposalPrevious:
+			copy(screen.Pix, before)
+		}
 	}
-	return screens
 }
 
 // TestAnimation checks that a GIF starts and ends on the finished drawing, with a
@@ -142,11 +148,15 @@ func TestAnimation(t *testing.T) {
 	if len(g.Image) < 3 {
 		t.Fatalf("animation has %d frames, expected several", len(g.Image))
 	}
-	screens := play(g)
 	want := renderFile(t, in)
-	compareImages(t, screens[0], want)
-	compareImages(t, screens[1], ripscrip.NewRenderer().Image())
-	compareImages(t, screens[len(screens)-1], want)
+	play(g, func(frame int, screen *image.RGBA) {
+		switch frame {
+		case 0, len(g.Image) - 1:
+			compareImages(t, screen, want)
+		case 1:
+			compareImages(t, screen, ripscrip.NewRenderer().Image())
+		}
+	})
 }
 
 // TestAnimationPalette checks that a palette change shows up when it happens, not
@@ -157,11 +167,10 @@ func TestAnimationPalette(t *testing.T) {
 	in := writeRIP(t, "in.rip", "!|S0101|B00000A0A\n"+strings.Repeat("text\n", 100)+"!|a011R\n")
 	opts := animOptions()
 	g, _ := animate(t, in, &opts)
-	screens := play(g)
-	colors := make([]color.Color, 0, len(screens))
-	for _, screen := range screens {
+	colors := make([]color.Color, 0, len(g.Image))
+	play(g, func(_ int, screen *image.RGBA) {
 		colors = append(colors, screen.At(5, 5))
-	}
+	})
 	want := []color.Color{
 		color.RGBA{255, 255, 255, 255}, color.RGBA{0, 0, 0, 255},
 		color.RGBA{0, 0, 170, 255}, color.RGBA{255, 255, 255, 255},
@@ -237,6 +246,27 @@ func TestLenient(t *testing.T) {
 			}
 			compareImages(t, got, want)
 		})
+	}
+}
+
+// TestGIFOptions checks that the gifopt settings are used.
+func TestGIFOptions(t *testing.T) {
+	opts := animOptions()
+	opts.gif.LossyMaxWidth = 320
+	g, _ := animate(t, copyFixture(t, "basic_bar.rip"), &opts)
+	if g.Config.Width != 320 || g.Config.Height != 175 {
+		t.Errorf("got %dx%d, expected 320x175", g.Config.Width, g.Config.Height)
+	}
+
+	// No file is written if it can't be made small enough.
+	opts = animOptions()
+	opts.gif.LossyTargetSize = 20
+	opts.out = filepath.Join(t.TempDir(), "out.gif")
+	if err := run(copyFixture(t, "basic_bar.rip"), &opts); !errors.Is(err, gifopt.ErrTargetSize) {
+		t.Errorf("got error %v, expected ErrTargetSize", err)
+	}
+	if _, err := os.Stat(opts.out); err == nil {
+		t.Error("an output file was written")
 	}
 }
 

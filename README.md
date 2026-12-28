@@ -101,7 +101,7 @@ often sits beside the input.
 Flags:
 
 - `-anim` — write an animated GIF instead of a PNG
-- `-out` — output path (default: the input with a `.png`/`.gif` extension)
+- `-o` — output path (default: the input with a `.png`/`.gif` extension)
 - `-f` — overwrite the output if it exists
 - `-viewport` — honor `RIP_VIEWPORT` (see Options above)
 - `-lenient` — skip malformed commands instead of failing
@@ -114,6 +114,10 @@ Animation only:
 - `-fps` — frames per second, up to 50 (default 30)
 - `-time` — total animation length; overrides `-baud`
 - `-closest` — with `-time`, snap to the nearest real baud rate
+- `-O`, `-concurrency`, `-lossy-*` — control the size of the GIF. They are the same
+  as those of the [`gifopt`](https://github.com/samuel/go-gifopt) command, such as
+  `-lossy-max-width 320` or `-lossy-target-size 500K`. The GIF is lossless unless you
+  use a `-lossy-*` flag. Run `ripconv -h` for the full list.
 
 ## Packages
 
