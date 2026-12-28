@@ -14,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"log"
@@ -33,8 +34,13 @@ import (
 // -closest to round a requested duration to a plausible one.
 var baudRates = []int{50, 75, 110, 300, 1200, 2400, 4800, 9600, 14400, 28800, 33600, 56000}
 
+// aspectWidth is the width of the image that -aspect writes. It is a multiple of
+// ripscrip.EGAWidth, which keeps vertical edges sharp.
+const aspectWidth = 2 * ripscrip.EGAWidth
+
 type options struct {
 	anim     bool
+	aspect   bool
 	out      string
 	force    bool
 	viewport bool
@@ -53,6 +59,7 @@ func main() {
 	log.SetFlags(0)
 	var opts options
 	flag.BoolVar(&opts.anim, "anim", false, "write an animated GIF replaying the drawing instead of a PNG of the result")
+	flag.BoolVar(&opts.aspect, "aspect", false, "write a 1280x960 PNG, in the 4:3 shape of an EGA screen, instead of 640x350")
 	flag.StringVar(&opts.out, "o", "", "output file (default: the input with a .png or .gif extension)")
 	flag.BoolVar(&opts.force, "f", false, "overwrite the output file if it already exists")
 	flag.BoolVar(&opts.viewport, "viewport", false, "honor the RIP_VIEWPORT command (clip drawing to the graphics window)")
@@ -92,6 +99,9 @@ flags:
 }
 
 func run(ripPath string, opts *options) error {
+	if opts.aspect && opts.anim {
+		return errors.New("-aspect can't be used with -anim")
+	}
 	out := opts.out
 	if out == "" {
 		ext := ".png"
@@ -202,7 +212,10 @@ func writeImage(out string, commands []command, ro []ripscrip.Option, opts *opti
 	if err := drawCommands(r, commands); err != nil {
 		return err
 	}
-	img := r.Image()
+	var img image.Image = r.Image()
+	if opts.aspect {
+		img = ripscrip.Stretch(r.Image(), aspectWidth)
+	}
 	if opts.verbose {
 		fmt.Printf("Size: %dx%d\n", img.Bounds().Dx(), img.Bounds().Dy())
 	}

@@ -252,6 +252,38 @@ func TestLenient(t *testing.T) {
 }
 
 // TestGIFOptions checks that the gifopt settings are used.
+func TestAspect(t *testing.T) {
+	in := copyFixture(t, "basic_bar.rip")
+	if err := run(in, &options{aspect: true}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(strings.TrimSuffix(in, ".rip") + ".png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	got, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := image.Rect(0, 0, 1280, 960); got.Bounds() != want {
+		t.Fatalf("bounds are %v, expected %v", got.Bounds(), want)
+	}
+	compareImages(t, got, ripscrip.Stretch(renderFile(t, in), 1280))
+}
+
+func TestAspectAnimation(t *testing.T) {
+	in := copyFixture(t, "basic_bar.rip")
+	opts := animOptions()
+	opts.aspect = true
+	if err := run(in, &opts); err == nil || !strings.Contains(err.Error(), "-aspect") {
+		t.Errorf("error is %v, expected one about -aspect", err)
+	}
+	if _, err := os.Stat(strings.TrimSuffix(in, ".rip") + ".gif"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a GIF was written, or Stat failed: %v", err)
+	}
+}
+
 // TestWarnings checks that the problems in a file are logged, and only once.
 func TestWarnings(t *testing.T) {
 	var buf bytes.Buffer

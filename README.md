@@ -115,6 +115,8 @@ often sits beside the input.
 Flags:
 
 - `-anim` — write an animated GIF instead of a PNG
+- `-aspect` — write a 1280×960 PNG in the 4:3 shape of an EGA screen, instead of the
+  exact 640×350 pixels. It can't be used with `-anim`
 - `-o` — output path (default: the input with a `.png`/`.gif` extension)
 - `-f` — overwrite the output if it exists
 - `-viewport` — honor `RIP_VIEWPORT` (see Options above)
