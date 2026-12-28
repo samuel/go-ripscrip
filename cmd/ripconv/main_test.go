@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -9,6 +10,7 @@ import (
 	"image/gif"
 	"image/png"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -250,6 +252,25 @@ func TestLenient(t *testing.T) {
 }
 
 // TestGIFOptions checks that the gifopt settings are used.
+// TestWarnings checks that the problems in a file are logged, and only once.
+func TestWarnings(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(old) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+
+	anim := animOptions()
+	for name, opts := range map[string]*options{"png": {}, "gif": &anim} {
+		buf.Reset()
+		if err := run(writeRIP(t, "warn.rip", "!|cZZ|L00000A0A\n"), opts); err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(buf.String(), "drawing color"); n != 1 {
+			t.Errorf("%s: logged %d warnings, want 1:\n%s", name, n, buf.String())
+		}
+	}
+}
+
 func TestGIFOptions(t *testing.T) {
 	opts := animOptions()
 	opts.gif.LossyMaxWidth = 320

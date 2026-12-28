@@ -198,7 +198,7 @@ func drawCommands(r *ripscrip.Renderer, commands []command) error {
 
 // writeImage writes the finished drawing as a PNG.
 func writeImage(out string, commands []command, ro []ripscrip.Option, opts *options) error {
-	r := ripscrip.NewRenderer(ro...)
+	r := ripscrip.NewRenderer(append(ro, ripscrip.WithLogger(slog.Default()))...)
 	if err := drawCommands(r, commands); err != nil {
 		return err
 	}
@@ -222,8 +222,9 @@ func writeAnimation(out string, commands []command, ro []ripscrip.Option, opts *
 	}
 
 	// Show the finished drawing for an instant first, so that a still preview of
-	// the GIF isn't a blank screen.
-	r := ripscrip.NewRenderer(ro...)
+	// the GIF isn't a blank screen. Only this pass logs, so that warnings don't show
+	// twice.
+	r := ripscrip.NewRenderer(append(ro, ripscrip.WithLogger(slog.Default()))...)
 	if err := drawCommands(r, commands); err != nil {
 		return err
 	}

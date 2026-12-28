@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"log/slog"
 	"math"
 	"slices"
 )
@@ -25,6 +24,7 @@ type rasterContext struct {
 	textDirection TextDirection
 	charSize      int
 	writeMode     WriteMode
+	warnings      *warnings // nil discards them
 }
 
 func newRasterContext(width, height int, aspect float64, palette color.Palette) *rasterContext {
@@ -97,7 +97,7 @@ func (rc *rasterContext) SetViewport(viewport image.Rectangle) {
 	v := viewport.Canon().Intersect(rc.bounds())
 	if v.Empty() {
 		if !viewport.Empty() {
-			slog.Warn("ripscrip: viewport is outside the canvas, drawing disabled", "viewport", viewport)
+			rc.warnings.warn("viewport is outside the canvas, drawing disabled", "viewport", viewport)
 		}
 		v = image.Rectangle{}
 	}
@@ -268,7 +268,7 @@ func (rc *rasterContext) DrawImage(x0, y0 int, im *image.Paletted, mode WriteMod
 
 	if mode != WriteModeNormal && mode != WriteModeAND && mode != WriteModeNOT &&
 		mode != WriteModeOR && mode != WriteModeXOR {
-		slog.Warn("ripscrip: unsupported write mode for image, using normal", "mode", mode)
+		rc.warnings.warn("unsupported write mode for image, using normal", "mode", mode)
 		mode = WriteModeNormal
 	}
 	for dy := range dst.Dy() {
@@ -833,14 +833,14 @@ func (rc *rasterContext) SetLinePattern(p uint16) {
 // way BGI does.
 func (rc *rasterContext) SetLineWidth(w int) {
 	if w < 1 {
-		slog.Warn("ripscrip: line width below 1, using 1", "width", w)
+		rc.warnings.warn("line width below 1, using 1", "width", w)
 		w = 1
 	}
 	rc.lineWidth = w
 }
 
 func (rc *rasterContext) SetTextStyle(font int, direction TextDirection, size int) {
-	rc.font = clampIndex("font", font, len(fonts))
+	rc.font = rc.warnings.clampIndex("font", font, len(fonts))
 	// Any direction other than horizontal is vertical, as in PabloDraw.
 	if direction != TextDirectionHorizontal {
 		direction = TextDirectionVertical
@@ -853,7 +853,7 @@ func (rc *rasterContext) SetTextStyle(font int, direction TextDirection, size in
 // RIP_WRITE_MODE only defines normal and XOR, so any other mode is normal.
 func (rc *rasterContext) SetWriteMode(mode WriteMode) {
 	if mode != WriteModeNormal && mode != WriteModeXOR {
-		slog.Warn("ripscrip: unsupported write mode, using normal", "mode", mode)
+		rc.warnings.warn("unsupported write mode, using normal", "mode", mode)
 		mode = WriteModeNormal
 	}
 	rc.writeMode = mode

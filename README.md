@@ -81,10 +81,13 @@ file with a newline.
   is parsed and draws nothing. Names resolve in the root of `fsys`,
   case-insensitively and with `.icn` appended when absent, because a file written
   on DOS says `button.icn` while the icon that shipped with it is `BUTTON.ICN`.
-- `WithLenient(true)` — log malformed commands and draw the rest of the file,
+- `WithLenient(true)` — skip malformed commands and draw the rest of the file,
   instead of stopping at the first one with an error.
+- `WithLogger(logger)` — send warnings to a `*slog.Logger`, such as unknown or
+  skipped commands, values out of range, and missing icons. Only the first 10 of each
+  kind are logged. Without this nothing is logged.
 
-A command that isn't in the 1.54 table is logged and skipped rather than failing
+A command that isn't in the 1.54 table is skipped with a warning rather than failing
 the render — RIPscrip 2.0 defines many more, and a file using one still draws the
 rest of itself. It comes back from the parser as an `UnknownCommand` so a caller
 reading commands itself can see what was skipped. Input that can't be parsed at

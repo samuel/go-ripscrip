@@ -22,29 +22,12 @@ const paletteSize = len(defaultPalette)
 // noBorder is a flood fill border color that no pixel has.
 const noBorder = 0xff
 
-// clampIndex limits v to [0, n) for use as an index into drawing state.
-//
-// Out-of-range drawing state is logged and clamped rather than returned as an
-// error: a bad color index says nothing about whether the rest of the file can
-// be drawn, so it shouldn't abandon the scene. Errors are reserved for input
-// that can't be parsed at all.
-func clampIndex(what string, v, n int) int {
-	switch {
-	case v < 0:
-		slog.Warn("ripscrip: value out of range, clamping", "what", what, "value", v, "min", 0)
-		return 0
-	case v >= n:
-		slog.Warn("ripscrip: value out of range, clamping", "what", what, "value", v, "max", n-1)
-		return n - 1
-	}
-	return v
-}
-
 // options holds the renderer settings set by Option values.
 type options struct {
 	viewport bool
 	iconFS   fs.FS
 	lenient  bool
+	logger   *slog.Logger
 }
 
 // An Option configures a Renderer.
@@ -75,8 +58,8 @@ func WithIconFS(fsys fs.FS) Option {
 	}
 }
 
-// WithLenient makes RenderAll and Render log a malformed command and continue with
-// the next one. By default the first malformed command ends the render with a
+// WithLenient makes RenderAll and Render skip a malformed command, with a warning, and
+// continue with the next one. By default the first malformed command ends the render with a
 // SyntaxError.
 func WithLenient(enabled bool) Option {
 	return func(o *options) {
@@ -84,10 +67,21 @@ func WithLenient(enabled bool) Option {
 	}
 }
 
+// WithLogger sets the logger that receives warnings about problems that don't stop a
+// render, such as unknown commands, values out of range and missing icons. A Renderer
+// logs the first 10 warnings of each kind. Without this option, or with a nil logger,
+// warnings are discarded.
+func WithLogger(logger *slog.Logger) Option {
+	return func(o *options) {
+		o.logger = logger
+	}
+}
+
 type Renderer struct {
 	gc        GraphicsContext
 	clipboard *image.Paletted
 	opts      options
+	warnings  *warnings
 }
 
 func NewRenderer(opts ...Option) *Renderer {
@@ -95,6 +89,7 @@ func NewRenderer(opts ...Option) *Renderer {
 	for _, o := range opts {
 		o(&ren.opts)
 	}
+	ren.warnings = &warnings{logger: ren.opts.logger}
 	ren.reset()
 	return ren
 }
@@ -122,7 +117,7 @@ func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
 		}
 		cmd, err := p.Command()
 		if syntaxErr, ok := errors.AsType[SyntaxError](err); ok && r.opts.lenient {
-			slog.Warn("ripscrip: skipping malformed command", "row", syntaxErr.Row, "error", syntaxErr.Err)
+			r.warnings.warn("skipping malformed command", "row", syntaxErr.Row, "error", syntaxErr.Err)
 			continue
 		}
 		if err != nil {
@@ -138,7 +133,9 @@ func (r *Renderer) RenderAll(p *Parser) (*image.Paletted, error) {
 
 func (r *Renderer) reset() {
 	r.clipboard = nil
-	r.gc = newRasterContext(EGAWidth, EGAHeight, 0, append([]color.Color(nil), defaultPalette[:]...))
+	rc := newRasterContext(EGAWidth, EGAHeight, 0, append([]color.Color(nil), defaultPalette[:]...))
+	rc.warnings = r.warnings
+	r.gc = rc
 }
 
 // resetWindows implements RIP_RESET_WINDOWS. It restores the default palette,
@@ -176,7 +173,7 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 	case *NoMore:
 		return ErrNoMore
 	case *UnknownCommand:
-		slog.Warn("ripscrip: skipping unknown command", "level", cmd.Level, "cmd", string(cmd.Cmd), "raw", cmd.Raw)
+		r.warnings.warn("skipping unknown command", "level", cmd.Level, "cmd", string(cmd.Cmd), "raw", cmd.Raw)
 	case *RawText:
 	case *Sauce:
 	case *TextVariable:
@@ -203,27 +200,27 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		}
 	case *SetPalette:
 		for i, p := range cmd.Palette {
-			r.gc.SetPaletteColor(byte(i), ega64ColorPalette[clampIndex("master palette color", p, len(ega64ColorPalette))])
+			r.gc.SetPaletteColor(byte(i), ega64ColorPalette[r.warnings.clampIndex("master palette color", p, len(ega64ColorPalette))])
 		}
 	case *OnePalette:
-		col := clampIndex("palette index", cmd.Color, paletteSize)
-		val := clampIndex("master palette color", cmd.Value, len(ega64ColorPalette))
+		col := r.warnings.clampIndex("palette index", cmd.Color, paletteSize)
+		val := r.warnings.clampIndex("master palette color", cmd.Value, len(ega64ColorPalette))
 		r.gc.SetPaletteColor(byte(col), ega64ColorPalette[val])
 	case *SetWriteMode:
 		r.gc.SetWriteMode(cmd.Mode)
 	case *Color:
-		r.gc.SetFGColor(byte(clampIndex("drawing color", cmd.Color, paletteSize)))
+		r.gc.SetFGColor(byte(r.warnings.clampIndex("drawing color", cmd.Color, paletteSize)))
 	case *FillStyle:
 		if cmd.Pattern >= 0 && cmd.Pattern < len(fillPatterns) {
 			r.gc.SetFillPattern(fillPatterns[cmd.Pattern])
 		} else {
-			slog.Warn("ripscrip: unsupported fill pattern, using solid", "pattern", cmd.Pattern)
+			r.warnings.warn("unsupported fill pattern, using solid", "pattern", cmd.Pattern)
 			r.gc.SetFillPattern(fillPatterns[1])
 		}
-		r.gc.SetFillColor(byte(clampIndex("fill color", cmd.Color, paletteSize)))
+		r.gc.SetFillColor(byte(r.warnings.clampIndex("fill color", cmd.Color, paletteSize)))
 	case *FillPattern:
 		r.gc.SetFillPattern(cmd.Pattern)
-		r.gc.SetFillColor(byte(clampIndex("fill color", cmd.Color, paletteSize)))
+		r.gc.SetFillColor(byte(r.warnings.clampIndex("fill color", cmd.Color, paletteSize)))
 	case *LineStyle:
 		// cmd.OffDraw isn't used, as in PabloDraw.
 		switch {
@@ -234,7 +231,7 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 			// follow the spec. Files are drawn to match it.
 			r.gc.SetLinePattern(bits.ReverseBytes16(bits.Reverse16(uint16(cmd.UserPat))))
 		default:
-			slog.Warn("ripscrip: unsupported line style, using solid", "style", cmd.Style)
+			r.warnings.warn("unsupported line style, using solid", "style", cmd.Style)
 			r.gc.SetLinePattern(linePatterns[0])
 		}
 		r.gc.SetLineWidth(cmd.Thick)
@@ -313,7 +310,7 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 		r.clipboard = r.gc.GetImage(cmd.X0, cmd.Y0, cmd.X1, cmd.Y1)
 	case *PutImage:
 		if r.clipboard == nil {
-			slog.Warn("ripscrip: PutImage with empty clipboard")
+			r.warnings.warn("PutImage with empty clipboard")
 		} else {
 			r.gc.DrawImage(cmd.X, cmd.Y, r.clipboard, cmd.Mode)
 		}
@@ -362,23 +359,23 @@ func (r *Renderer) ExecuteCommand(cmd Command) error {
 // icons we don't have identical to PabloDraw's rendering of it.
 func (r *Renderer) loadIcon(cmd *LoadIcon) {
 	if r.opts.iconFS == nil {
-		slog.Warn("ripscrip: LoadIcon without an icon FS, drawing nothing",
+		r.warnings.warn("LoadIcon without an icon FS, drawing nothing",
 			"filename", cmd.Filename, "hint", "pass WithIconFS to draw icons")
 		return
 	}
 	name, err := resolveIcon(r.opts.iconFS, cmd.Filename)
 	if err != nil {
-		slog.Warn("ripscrip: LoadIcon could not find the icon", "filename", cmd.Filename, "error", err)
+		r.warnings.warn("LoadIcon could not find the icon", "filename", cmd.Filename, "error", err)
 		return
 	}
 	data, err := fs.ReadFile(r.opts.iconFS, name)
 	if err != nil {
-		slog.Warn("ripscrip: LoadIcon could not read the icon", "filename", name, "error", err)
+		r.warnings.warn("LoadIcon could not read the icon", "filename", name, "error", err)
 		return
 	}
 	icon, err := decodeIcon(data)
 	if err != nil {
-		slog.Warn("ripscrip: LoadIcon could not decode the icon", "filename", name, "error", err)
+		r.warnings.warn("LoadIcon could not decode the icon", "filename", name, "error", err)
 		return
 	}
 	r.gc.DrawImage(cmd.X, cmd.Y, icon, cmd.Mode)
